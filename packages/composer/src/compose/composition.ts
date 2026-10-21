@@ -96,12 +96,14 @@ export class Composition {
   info(): CompositionInfo {
     return {
       selection: this.selection,
+      levels: [...new Set([0, ...this.metamodels.map(m => this.grammars.find(g => g.name === m.name)?.level ?? 0)])].sort((a, b) => b - a),
       grammars: this.grammars,
       problems: this.problems,
       renames: this.renames,
       languages: this.metamodels.map(m => ({
         name: m.name,
         extension: m.extension,
+        level: this.grammars.find(g => g.name === m.name)?.level ?? 0,
         stale: m.stale,
         canImport: !!m.importer,
         keywords: [...new Set(AstUtils.streamAllContents(m.grammar).filter(GrammarAST.isKeyword).map(k => k.value))]

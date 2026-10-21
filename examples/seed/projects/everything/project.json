@@ -1,1 +1,1 @@
-{ "metamodels": ["basic", "datamodel", "gismodel", "sensors", "browser", "menus", "statics", "gui"] }
+{"metamodels": ["basic", "browser", "datamodel", "featuremodel", "featureselection", "gismodel", "gui", "menus", "sensors", "statics"]}

@@ -49,6 +49,10 @@ export interface WorkspaceSlice extends WorkspaceState {
   deleteProject(name: string): Promise<void>;
   setProjectMetamodels(selection: string[]): Promise<SelectionResult>;
   buildProject(): Promise<void>;
+  /** which views a metamodel of the open project is offered in, in order (undefined: all of them) */
+  setViews(metamodel: string, views: string[] | undefined): void;
+  /** work on another level of the open project: from the highest, whose models the lower ones are made from, down to 0 */
+  setLevel(level: number): Promise<void>;
   createInstance(metamodel: string): Promise<void>;
   removeInstance(metamodel: string): Promise<void>;
   /** go back or forward through the changes of an instance (the engine keeps the history) */

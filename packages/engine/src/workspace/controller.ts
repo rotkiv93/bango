@@ -1,7 +1,8 @@
 import type {
-  BangoApi, BuildResult, CaseResult, CompositionInfo, GrammarInfo, ImportResult, InstanceState, JsonValue, MetamodelCase, RestartInfo, ScriptRef, SelectionCheck
+  BangoApi, BuildResult, CaseResult, CompositionInfo, ContributedState, GrammarInfo, ImportResult, InstanceState, JsonValue, MetamodelCase, RestartInfo, ScriptRef,
+  SelectionCheck
 } from '@bango/core';
-import { emptyWorkspace, migrateWorkspace, type WorkspaceData, type WorkspaceStorage } from './data.js';
+import { emptyWorkspace, migrateWorkspace, type ProjectData, type WorkspaceData, type WorkspaceStorage } from './data.js';
 import { KeyedDebouncer } from './debounce.js';
 import { CONSTRAINTS_TEMPLATE, IMPORT_TEMPLATE, SCOPE_TEMPLATE, SPEC_TEMPLATE, grammarTemplate } from './templates.js';
 import { validateMetamodelName, validateProjectName } from './validation.js';
@@ -24,8 +25,18 @@ export interface WorkspaceState {
   composition?: CompositionInfo;
   /** every grammar of the workspace: the metamodels a project can choose from, plus libraries */
   catalog: GrammarInfo[];
-  /** status of the open project's instances, mirrored from the engine */
+  /** status of the instances of the level being worked on in the open project, mirrored from the engine */
   instances: InstanceState[];
+  /** the level being worked on: models are made one level at a time, from the highest down to 0 (see `levelOfGrammar`) */
+  level: number;
+  /** the levels of the open project, from the highest to 0: the steps it is worked through (just `[0]` when it has one) */
+  levels: number[];
+  /** the level of each metamodel of the open project */
+  metamodelLevels: Record<string, number>;
+  /** the models of the levels above this one that the engine offers read-only (with their problems); there are none at the highest level */
+  contributed: ContributedState[];
+  /** the metamodels of the levels above this one that have no model yet: there is nothing to make this level's models from until they do */
+  missing: string[];
   ready: boolean;
   build?: { result: BuildResult; project: string };
   building: boolean;
@@ -54,7 +65,7 @@ export interface WorkspaceOptions {
  * the engine can be in the page or in a worker, and it has no UI: an app subscribes and renders `state`.
  */
 export class WorkspaceController {
-  private current: WorkspaceState = { workspace: emptyWorkspace(), catalog: [], instances: [], ready: false, building: false, quarantined: [] };
+  private current: WorkspaceState = { workspace: emptyWorkspace(), catalog: [], instances: [], level: 0, levels: [0], metamodelLevels: {}, contributed: [], missing: [], ready: false, building: false, quarantined: [] };
   private listeners = new Set<(state: WorkspaceState) => void>();
   private loadedGrammars = new Set<string>();
   private loadedScripts: Record<ScriptKind, Set<string>> = { constraints: new Set(), spec: new Set(), import: new Set(), scope: new Set() };
@@ -116,22 +127,54 @@ export class WorkspaceController {
     return this.current.catalog.filter(g => g.extension && names.includes(g.name)).map(g => g.name);
   }
 
-  /** Pull the instances from the engine, and mirror their texts into the saved project. */
+  /** The level of each metamodel of a selection, and the levels there are from the highest to 0. */
+  private levelsOf(names: string[], catalog: GrammarInfo[]): { metamodelLevels: Record<string, number>; levels: number[] } {
+    const metamodelLevels = Object.fromEntries(catalog.filter(g => g.extension && names.includes(g.name)).map(g => [g.name, g.level]));
+    return { metamodelLevels, levels: [...new Set([0, ...Object.values(metamodelLevels)])].sort((a, b) => b - a) };
+  }
+
+  /** The texts a project has at a level (0: its instances). */
+  private textsAt(project: ProjectData | undefined, level: number): Record<string, string> {
+    return (level === 0 ? project?.instances : project?.levels?.[level]) ?? {};
+  }
+
+  /** Pull the instances from the engine, and mirror their texts into the saved project at the level being worked on. */
   private async refreshInstances() {
-    const instances = await this.bango.getInstances();
-    const { workspace, activeProject } = this.current;
+    const [instances, contributed] = [await this.bango.getInstances(), await this.bango.getContributed()];
+    const { workspace, activeProject, level } = this.current;
     const project = activeProject ? workspace.projects[activeProject] : undefined;
-    this.set({ instances });
+    this.set({ instances, contributed });
     if (!project) return;
     const texts = Object.fromEntries(instances.map(i => [i.metamodel, i.text]));
-    if (JSON.stringify(texts) !== JSON.stringify(project.instances)) {
-      this.commit({ ...workspace, projects: { ...workspace.projects, [project.name]: { ...project, instances: texts } } });
+    if (JSON.stringify(texts) !== JSON.stringify(this.textsAt(project, level))) {
+      const next = level === 0 ? { ...project, instances: texts } : { ...project, levels: { ...project.levels, [level]: texts } };
+      this.commit({ ...workspace, projects: { ...workspace.projects, [project.name]: next } });
     }
+    this.set({ missing: this.missingAbove() });
+  }
+
+  /** The metamodels of the levels above the one being worked on that have no model yet. */
+  private missingAbove(): string[] {
+    const { workspace, activeProject, level, metamodelLevels } = this.current;
+    const project = activeProject ? workspace.projects[activeProject] : undefined;
+    if (!project) return [];
+    return Object.entries(metamodelLevels).filter(([name, l]) => l > level && !this.textsAt(project, l)[name]).map(([name]) => name);
+  }
+
+  /** Give the engine what is worked on at `level`: the models of that level, and read-only the ones of every level above it. */
+  private async loadLevel(project: ProjectData | undefined, level: number, metamodelLevels: Record<string, number>) {
+    const above = Object.entries(metamodelLevels).filter(([, l]) => l > level);
+    await this.bango.setContributed(above.flatMap(([name, l]) => {
+      const text = this.textsAt(project, l)[name];
+      return text ? [{ origin: `level-${l}`, metamodel: name, text }] : [];
+    }));
+    const here = new Set(Object.entries(metamodelLevels).filter(([, l]) => l === level).map(([name]) => name));
+    await this.bango.setInstances(Object.fromEntries(Object.entries(this.textsAt(project, level)).filter(([name]) => here.has(name))));
   }
 
   private async recompose() {
     const [composition, catalog] = [await this.bango.compose(this.selection() ?? []), await this.bango.listMetamodels()];
-    this.set({ composition, catalog });
+    this.set({ composition, catalog, ...this.levelsOf(this.selection() ?? [], catalog) });
     await this.refreshInstances();
   }
 
@@ -159,15 +202,20 @@ export class WorkspaceController {
     }
   }
 
-  /** Load a project (or none): compose its metamodels and replace the engine's instances with its own. */
-  private async open(workspace: WorkspaceData, project: string | undefined, syncGrammars: boolean) {
+  /** Load a project (or none): compose its metamodels and replace the engine's instances with its own, at the level it opens at. */
+  private async open(workspace: WorkspaceData, project: string | undefined, syncGrammars: boolean, level?: number) {
     await this.flush();
     if (syncGrammars) await this.syncMetamodels(workspace);
     const def = project ? workspace.projects[project] : undefined;
     const composition = await this.bango.compose(def?.metamodels ?? []);
-    await this.bango.setInstances(def?.instances ?? {});
-    const [instances, catalog] = [await this.bango.getInstances(), await this.bango.listMetamodels()];
-    this.set({ workspace, activeProject: project, composition, catalog, instances, ready: true, build: undefined });
+    const catalog = await this.bango.listMetamodels();
+    const { metamodelLevels, levels } = this.levelsOf(def?.metamodels ?? [], catalog);
+    // a project opens at the highest level that is not made yet (the levels below are made from it), or at the products
+    const at = level ?? (levels.find(l => l > 0 && Object.entries(metamodelLevels).some(([name, ml]) => ml === l && !this.textsAt(def, l)[name])) ?? 0);
+    await this.loadLevel(def, at, metamodelLevels);
+    const [instances, contributed] = [await this.bango.getInstances(), await this.bango.getContributed()];
+    this.set({ workspace, activeProject: project, composition, catalog, instances, contributed, level: at, levels, metamodelLevels, ready: true, build: undefined });
+    this.set({ missing: this.missingAbove() });
   }
 
   /** The engine was replaced because it stopped answering: show which scripts were switched off, and read everything again. */
@@ -222,6 +270,13 @@ export class WorkspaceController {
 
   async openProject(name: string) {
     await this.open(this.current.workspace, name, false);
+  }
+
+  /** Work on another level of the open project (see `levels`). Saves nothing extra: the models of every level are kept. */
+  async setLevel(level: number) {
+    const { workspace, activeProject, levels } = this.current;
+    if (!activeProject || level === this.current.level || !levels.includes(level)) return;
+    await this.open(workspace, activeProject, false, level);
   }
 
   async deleteProject(name: string) {
@@ -296,7 +351,9 @@ export class WorkspaceController {
   /** Replace the instances of the open project with imported ones; instances of metamodels the import did not produce stay. */
   async applyImport(texts: Record<string, string>) {
     const current = Object.fromEntries(this.current.instances.map(i => [i.metamodel, i.text]));
-    await this.bango.setInstances({ ...current, ...texts });
+    // only what belongs to the level being worked on: the other levels' models are not loaded now
+    const here = Object.fromEntries(Object.entries(texts).filter(([name]) => this.current.metamodelLevels[name] === this.current.level));
+    await this.bango.setInstances({ ...current, ...here });
     await this.refreshInstances();
   }
 
@@ -339,6 +396,16 @@ export class WorkspaceController {
     if (!project) return;
     const layouts = { ...project.layouts, [metamodel]: { ...project.layouts?.[metamodel], [view]: positions } };
     this.commit({ ...workspace, projects: { ...workspace.projects, [project.name]: { ...project, layouts } } });
+  }
+
+  /** Which views a metamodel of the open project is offered in, in order; `undefined` gives it every view again. */
+  setViews(metamodel: string, views: string[] | undefined) {
+    const { workspace, activeProject } = this.current;
+    const project = activeProject ? workspace.projects[activeProject] : undefined;
+    if (!project) return;
+    const { [metamodel]: _dropped, ...rest } = project.views ?? {};
+    const next = views ? { ...rest, [metamodel]: views } : rest;
+    this.commit({ ...workspace, projects: { ...workspace.projects, [project.name]: { ...project, views: Object.keys(next).length ? next : undefined } } });
   }
 
   /** Switch a quarantined script back on, as it is: the next time the engine stops answering with it, it is switched off again. */

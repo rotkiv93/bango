@@ -147,7 +147,8 @@ export function generateTypings(flat: Grammar | undefined, root?: string): strin
     `interface Scope {\n${scopeEntries(interfaces).join('\n')}\n}`,
     '',
     '/** What `import.js` returns: the inverse of the JSON mapping. It gets the whole project document and describes the instance of this metamodel with `n`. */',
-    'type Import = (json: any, helpers: Helpers) => ImportNode;',
+    // a mapping with nothing of its own in the JSON (the feature model, in a product's) returns nothing: that metamodel is skipped
+    'type Import = (json: any, helpers: Helpers) => ImportNode | undefined | null;',
     ''
   ].join('\n');
 }

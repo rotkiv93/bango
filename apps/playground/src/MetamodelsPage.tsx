@@ -77,6 +77,7 @@ export function MetamodelsPage() {
                 <div className="mm-title">
                   <strong>{n}</strong>
                   {g?.extension ? <Chip>.{g.extension}</Chip> : <Chip tone="plain">library</Chip>}
+                  {g?.extension && g.level > 0 && <Chip tone="accent" title={`Its models are at level ${g.level}: the models of the levels below are made from them`}>level {g.level}</Chip>}
                   <Status problems={g?.problems} />
                 </div>
                 <div className="mm-desc">{g?.description ?? ''}</div>
@@ -90,7 +91,7 @@ export function MetamodelsPage() {
           {s.activeGrammar && info ? (
             <>
               <div className="toolbar">
-                <div className="title"><h2>{s.activeGrammar}</h2>{info.extension && <Chip>.{info.extension}</Chip>}</div>
+                <div className="title"><h2>{s.activeGrammar}</h2>{info.extension && <Chip>.{info.extension}</Chip>}{info.extension && info.level > 0 && <Chip tone="accent" title="Its models are at this level: the models of the levels below are made from them">level {info.level}</Chip>}</div>
                 {isMetamodel && (
                   <Segmented<MetamodelView>
                     value={view}

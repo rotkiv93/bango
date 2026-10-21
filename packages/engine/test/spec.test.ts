@@ -33,7 +33,7 @@ describe('the product specification (gresint)', () => {
     expect(Object.keys((sensors.data as Obj).dataWarehouse as Obj)).toEqual(['sensors', 'sensorGroups']);
   });
 
-  it('basic is the root: it owns the features and the basic data, and lays out the whole document', async () => {
+  it('basic is the root: it owns the basic data, and lays out the whole document (the features are the selection\'s)', async () => {
     const { bango } = await openProject('gresint');
     const basic = (await bango.toJson('basic')) as Obj;
     expect(Object.keys(basic)).toEqual(['features', 'data']);
@@ -49,8 +49,8 @@ describe('the product specification (gresint)', () => {
 
   it('merging does not depend on the order of the parts, only the key order does', async () => {
     const { bango, seed } = await openProject('gresint');
-    const parts = await Promise.all(['basic', 'datamodel', 'gismodel', 'sensors'].map(m => bango.toJson(m) as Promise<JsonValue>));
-    for (const order of [[0, 1, 2, 3], [3, 2, 1, 0], [1, 0, 3, 2], [2, 3, 0, 1]]) {
+    const parts = await Promise.all(['basic', 'datamodel', 'gismodel', 'sensors', 'featureselection'].map(m => bango.toJson(m) as Promise<JsonValue>));
+    for (const order of [[0, 1, 2, 3, 4], [4, 3, 2, 1, 0], [1, 0, 3, 2, 4], [2, 3, 0, 4, 1]]) {
       expect(mergeJson(...order.map(i => parts[i]))).toEqual(seed.expected.gresint);
     }
   });
@@ -211,7 +211,7 @@ describe('options', () => {
   it('merge false (or the generic format) keeps one entry per metamodel', async () => {
     const { bango } = await openProject('gresint');
     const split = (await bango.toProjectJson({ merge: false })) as Obj;
-    expect(Object.keys(split).sort()).toEqual(['basic', 'datamodel', 'gismodel', 'sensors']);
+    expect(Object.keys(split).sort()).toEqual(['basic', 'datamodel', 'featureselection', 'gismodel', 'sensors']);
     expect(split.datamodel).toEqual(await bango.toJson('datamodel'));
     const generic = (await bango.toProjectJson({ format: 'generic' })) as Obj;
     expect((generic.sensors as Obj).$type).toBe('SensorModel');

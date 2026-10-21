@@ -156,4 +156,6 @@ export interface VisualizationKit {
   editor(engine: EngineApi, metamodel: string, onFailure?: EditorFailure): Editor;
   /** a short text that fits in `width` pixels at 11px, cut with an ellipsis */
   fit(text: string, width: number): string;
+  /** a text editor with colours for a language and marks for problems: Monaco when the page registered it, a plain text area otherwise */
+  codeEditor(el: HTMLElement, options: import('./code.js').VizCodeEditorOptions): import('./code.js').CodeEditorHandle;
 }

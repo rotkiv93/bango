@@ -62,6 +62,8 @@ export async function importJson(
     try {
       // a copy each time: a mapping may reshape what it is given
       const tree = m.importer(JSON.parse(JSON.stringify(json)));
+      // a mapping that finds nothing of its own in the JSON (a feature model, in the JSON of a product) has nothing to build
+      if (tree === undefined || tree === null) { result.skipped.push(metamodel); continue; }
       const dto = toDto(tree, buildFormSchema(m.grammar, m.reflection), metamodel);
       result.texts[metamodel] = new Printer(indexRules(m.grammar)).print(dto, 0) + '\n';
     } catch (e) {

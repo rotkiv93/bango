@@ -3,6 +3,7 @@ import type { LangiumServices } from 'langium/lsp';
 import { createServicesForGrammar } from 'langium/grammar';
 import { describe, expect, it } from 'vitest';
 import type { Composition } from '@bango/composer';
+import { levelOfGrammar } from '@bango/core';
 import { composerWith, openProject } from '../../../test-support/harness.js';
 import { loadSeed } from '../../../test-support/seed.js';
 
@@ -77,6 +78,8 @@ describe('metamodels are plain Langium', () => {
       const { bango } = await openProject(project.name);
       for (const [metamodel, text] of Object.entries(project.instances)) {
         if (!composition.get(metamodel)) continue;
+        // what is configured once per SPL is only ever offered to the instances: it is not a document of the project
+        if (levelOfGrammar(seed.grammars[metamodel] ?? '') > 0) continue;
         if (!services.has(metamodel)) services.set(metamodel, await plainLangium(composition, metamodel));
         const langium = services.get(metamodel)!;
 

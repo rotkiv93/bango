@@ -11,6 +11,9 @@ export { elkLayout, layeredLayout, type LayoutFn, type Positions } from './views
 export type { InstanceRenderer, RenderContext, RendererFactory, ViewKind } from './host/types.js';
 export { VisualizationStore, MemoryLayoutStore, VISUALIZATION_PREFIX, loadVisualizations, visualizationViews, kit as visualizationKit } from './visualizations/store.js';
 export { Canvas } from './visualizations/canvas.js';
+export { codeEditor, highlightLine, type VizCodeEditorOptions, type CodeEditorHandle, type CodeProblem, type CodeRule, type CodeIntelligence, type CodeCompletion, type CodeSymbol, type CodeSpan, type CodeCommand } from './visualizations/code.js';
+export { applySelection, type ViewSelection, type ViewSelections } from './host/view-selection.js';
+export { codeHost, setCodeHost } from './host/code-host.js';
 export { boxLayout, columnLayout } from './visualizations/box-layout.js';
 export { editor as createEditor, walk, nodeAt } from './visualizations/edits.js';
 export { VISUALIZATION_TYPINGS } from './visualizations/typings.js';

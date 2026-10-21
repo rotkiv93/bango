@@ -168,14 +168,14 @@ describe('json view', () => {
     const { el } = await show('gresint', 'datamodel', 'project-json');
     expect(el.querySelectorAll('select')).toHaveLength(2);
     pick(el, 1, 'split');
-    await vi.waitFor(() => expect(Object.keys(parsed(el)).sort()).toEqual(['basic', 'datamodel', 'gismodel', 'sensors']));
+    await vi.waitFor(() => expect(Object.keys(parsed(el)).sort()).toEqual(['basic', 'datamodel', 'featureselection', 'gismodel', 'sensors']));
     expect(Object.keys(parsed(el).datamodel)).toEqual(['data']);
   });
 
   it('the generic project has no merged form: it lists the metamodels', async () => {
     const { el } = await show('gresint', 'datamodel', 'project-json');
     pick(el, 0, 'generic');
-    await vi.waitFor(() => expect(Object.keys(parsed(el)).sort()).toEqual(['basic', 'datamodel', 'gismodel', 'sensors']));
+    await vi.waitFor(() => expect(Object.keys(parsed(el)).sort()).toEqual(['basic', 'datamodel', 'featureselection', 'gismodel', 'sensors']));
     expect(parsed(el).sensors.$type).toBe('SensorModel');
   });
 

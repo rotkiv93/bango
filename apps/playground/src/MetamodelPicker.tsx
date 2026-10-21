@@ -21,6 +21,7 @@ export function MetamodelPicker({ selected, onChange }: { selected: string[]; on
               <div className="mm-title">
                 <strong>{g.name}</strong>
                 <Chip>.{g.extension}</Chip>
+                {g.level > 0 && <Chip tone="accent" title={`Its models are at level ${g.level}: the models of the levels below are made from them`}>level {g.level}</Chip>}
                 {errors > 0 && <Chip tone="err" title="The grammar has errors">✖ {errors}</Chip>}
               </div>
               <div className="mm-desc">{g.description ?? 'No description'}</div>

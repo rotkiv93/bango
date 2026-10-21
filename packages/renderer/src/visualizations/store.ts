@@ -1,6 +1,7 @@
 import { asArray, clear, h, svg } from '../dom/dom.js';
 import { boxLayout, columnLayout } from './box-layout.js';
 import { Canvas } from './canvas.js';
+import { codeEditor } from './code.js';
 import { editor, fitText, nodeAt, walk } from './edits.js';
 import type { LayoutPositions, LayoutStore, ViewInfo, Visualization, VisualizationKit } from './types.js';
 
@@ -89,6 +90,7 @@ export const kit: VisualizationKit = {
   walk,
   nodeAt,
   editor,
+  codeEditor,
   fit: fitText
 };
 

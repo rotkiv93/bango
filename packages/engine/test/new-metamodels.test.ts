@@ -85,7 +85,7 @@ describe('menus: recursion, and the screens of the platform', () => {
     const json = await bango.toProjectJson();
     expect((get(json, 'data', 'menus') as Json[]).length).toBe(2);
     const expected = seed.expected.gresint as JsonValue;
-    for (const path of [['features'], ['data', 'basicData'], ['data', 'dataModel'], ['data', 'mapViewer'], ['data', 'dataWarehouse']]) {
+    for (const path of [['data', 'basicData'], ['data', 'dataModel'], ['data', 'mapViewer'], ['data', 'dataWarehouse']]) {
       expect(get(json, ...path), path.join('.')).toEqual(get(expected, ...path));
     }
     // the new parts: forms, lists, security
@@ -136,9 +136,10 @@ describe('the new projects', () => {
     const json = await bango.toProjectJson();
     const result = await bango.importJson(json);
     expect(result.errors).toEqual([]);
-    expect(result.skipped).toEqual([]);
+    // only a project with a feature model has one to skip
+    expect(result.skipped.sort()).toEqual(name === 'everything' ? ['featuremodel', 'featureselection'] : []);
     await bango.setInstances(result.texts);
-    expect(await bango.toProjectJson()).toEqual(json);
+    expect(await bango.toProjectJson()).toEqual(name === 'everything' ? { ...(json as object), features: [] } : json);
     // and once more: a fixed point
     const again = await bango.importJson(await bango.toProjectJson());
     expect(again.texts).toEqual(result.texts);

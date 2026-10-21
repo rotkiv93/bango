@@ -1,10 +1,10 @@
 grammar Basic
 import './common'
 
-// Basic: the product's name, version, SRID, languages, package, database, deployment and feature selection.
+// Basic: the product's name, version, SRID, languages, package, database and deployment settings.
 //
 // This is the root of the product specification: its JSON mapping lays out the whole document, and the other
-// metamodels (data model, GIS model, sensors, forms, lists, menus, static pages) fill it in. It needs none of them.
+// metamodels (feature selection, data model, GIS model, sensors, forms, lists, menus, static pages) fill it in. It needs none of them.
 entry BasicModel: 'basic' name=ProductName
   ('version' version=STRING)?
   ('srid' srid=INT)?
@@ -12,7 +12,6 @@ entry BasicModel: 'basic' name=ProductName
   ('package' artifactId=ID 'group' groupId=STRING)?
   ('database' Database)?
   ('elastic' ('uris' elasticUris=STRING)? ('login' elasticUser=STRING)? ('password' elasticPassword=STRING)?)?
-  ('features' features+=ID (',' features+=ID)*)?
   (extras+=ExtraOption)*;
 
 // The name of the product: a word, or a text in quotes when it has spaces ("Sample product")

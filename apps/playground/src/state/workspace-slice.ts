@@ -74,6 +74,13 @@ export const createWorkspaceSlice: StateCreator<State, [], [], WorkspaceSlice> =
       return result;
     },
 
+    setViews: (metamodel, views) => controller.setViews(metamodel, views),
+
+    async setLevel(level) {
+      await controller.setLevel(level);
+      set({ activeTab: 'overview' });
+    },
+
     async buildProject() {
       await controller.buildProject();
       set({ activeTab: 'overview' });

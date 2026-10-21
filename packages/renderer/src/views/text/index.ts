@@ -1,5 +1,6 @@
 import type * as Monaco from 'monaco-editor/editor/editor.api';
 import { registerRenderer } from '../../host/registry.js';
+import { setCodeHost } from '../../host/code-host.js';
 import { registerCodeLanguages } from './code-editor.js';
 import { TextRenderer, type TextRendererOptions } from './text-renderer.js';
 
@@ -13,5 +14,7 @@ export { monarchFor, javascriptMonarch } from './monarch.js';
  */
 export function registerTextRenderer(monaco: typeof Monaco, options: TextRendererOptions = {}) {
   registerCodeLanguages(monaco);
+  // the visualizations' code editors use this Monaco too
+  setCodeHost(monaco);
   registerRenderer('text', ctx => new TextRenderer(monaco, ctx, options));
 }

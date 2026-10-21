@@ -64,7 +64,8 @@ describe('sensors metamodel', () => {
       expect(back.errors).toEqual([]);
       // the JSON keeps the categories of a dimension and the name of a measurement's range, not the ranges themselves
       await bango.setInstances(back.texts);
-      expect(await bango.toProjectJson()).toEqual(json);
+      // (the selection of features is not in the JSON of a product to be read back: the model it is of is the SPL's)
+      expect(await bango.toProjectJson()).toEqual({ ...(json as object), features: [] });
     });
   });
 

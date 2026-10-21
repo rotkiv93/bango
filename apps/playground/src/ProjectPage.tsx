@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { InstanceState } from '@bango/core';
-import { visualizationViews, type ViewKind } from '@bango/renderer';
+import { applySelection, visualizationViews, type ViewInfo, type ViewKind } from '@bango/renderer';
 import { InstanceView } from './InstanceView.js';
 import { ImportDialog } from './ImportDialog.js';
 import { MetamodelPicker, SelectionVerdict, useSelectionCheck } from './MetamodelPicker.js';
@@ -23,6 +23,49 @@ function download(name: string, text: string) {
   a.download = name;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+// ----------------------------------------------------------------------------- which views
+
+/** Choose which views a metamodel is offered in (and in what order): the others are hidden, not gone. */
+function ViewsDialog({ metamodel, all, onClose }: { metamodel: string; all: { value: ViewKind; label: string; title: string }[]; onClose(): void }) {
+  const project = useWorkspace(s => (s.activeProject ? s.workspace.projects[s.activeProject] : undefined))!;
+  const setViews = useWorkspace(s => s.setViews);
+  // the rows keep their places while views are ticked: the order only changes with the arrows
+  const saved = project.views?.[metamodel];
+  const [order, setOrder] = useState<string[]>(() => (saved ? [...saved, ...all.map(v => v.value).filter(id => !saved.includes(id))] : all.map(v => v.value)));
+  const [on, setOn] = useState<Set<string>>(() => new Set(saved ?? all.map(v => v.value)));
+  const toggle = (id: string) => setOn(c => { const next = new Set(c); if (!next.delete(id)) next.add(id); return next; });
+  const move = (id: string, by: -1 | 1) => setOrder(c => {
+    const i = c.indexOf(id);
+    const j = i + by;
+    if (i < 0 || j < 0 || j >= c.length) return c;
+    const next = [...c];
+    [next[i], next[j]] = [next[j], next[i]];
+    return next;
+  });
+  const chosen = order.filter(id => on.has(id));
+  const rows = order.flatMap(id => all.filter(v => v.value === id));
+  return (
+    <Dialog
+      title={`Views of ${metamodel}`}
+      onClose={onClose}
+      footer={<>
+        <button onClick={() => { setViews(metamodel, undefined); onClose(); }} title="Offer every view again">Show all</button>
+        <button className="primary" disabled={!chosen.length} onClick={() => { setViews(metamodel, chosen); onClose(); }}>Apply</button>
+      </>}
+    >
+      <p className="muted">Choose how this metamodel can be looked at, and in what order. A feature model configured in one format only, say, needs just that view.</p>
+      <ul className="views-list">
+        {rows.map(v => (
+          <li key={v.value}>
+            <label title={v.title}><input type="checkbox" checked={on.has(v.value)} onChange={() => toggle(v.value)} /> {v.label}</label>
+            <span><button className="icon" aria-label={`Move ${v.label} up`} onClick={() => move(v.value, -1)}>↑</button><button className="icon" aria-label={`Move ${v.label} down`} onClick={() => move(v.value, 1)}>↓</button></span>
+          </li>
+        ))}
+      </ul>
+    </Dialog>
+  );
 }
 
 // ---------------------------------------------------------------- manage metamodels
@@ -54,6 +97,43 @@ function ManageDialog({ onClose }: { onClose(): void }) {
   );
 }
 
+// ---------------------------------------------------------------------------------------------------------- levels
+
+/** Is `metamodel` worked on at the level that is open? */
+const atLevel = (s: { level: number; metamodelLevels: Record<string, number> }, metamodel: string) => (s.metamodelLevels[metamodel] ?? 0) === s.level;
+
+/** What a level is for, in the words of a project: 0 is where the final models are made, and the levels above are what they are made from. */
+const levelLabel = (level: number) => (level === 0 ? 'Instantiate' : level === 1 ? 'Configure' : `Configure (level ${level})`);
+const levelTitle = (level: number) => (level === 0
+  ? 'Level 0: make the final models (a product), picking from the models of the levels above'
+  : `Level ${level}: make the models that the models of level ${level - 1} are made from`);
+
+/** One step for each level of the project, from the highest to 0. Shown when there is more than one. */
+function LevelSteps() {
+  const s = useWorkspace();
+  if (s.levels.length < 2) return null;
+  const problems = s.contributed.flatMap(c => c.problems.filter(p => p.severity === 'error'));
+  return (
+    <div className="stages">
+      <Segmented<string>
+        value={String(s.level)}
+        items={s.levels.map((l, i) => ({ value: String(l), label: `${i + 1} · ${levelLabel(l)}`, title: levelTitle(l) }))}
+        onChange={l => void s.setLevel(Number(l))}
+      />
+      {s.missing.length > 0 && (
+        <Banner tone="warn" actions={<button onClick={() => void s.setLevel(Math.max(...s.missing.map(m => s.metamodelLevels[m] ?? 0)))}>Go there</button>}>
+          {s.missing.join(', ')} {s.missing.length > 1 ? 'have' : 'has'} no model yet at {s.missing.length > 1 ? 'their levels' : 'its level'} above: there is nothing to make this level's models from.
+        </Banner>
+      )}
+      {problems.length > 0 && (
+        <Banner tone="err">
+          The models of the levels above have {problems.length} error(s); what is made from them may be wrong.
+        </Banner>
+      )}
+    </div>
+  );
+}
+
 // ----------------------------------------------------------------------- overview
 
 function Overview() {
@@ -61,7 +141,8 @@ function Overview() {
   const project = s.workspace.projects[s.activeProject!];
   const build = s.build && s.build.project === s.activeProject ? s.build.result : undefined;
   const [showModel, setShowModel] = useState(false);
-  const host = project.metamodels[0];
+  const shown = project.metamodels.filter(m => atLevel(s, m));
+  const host = shown[0];
   const grammar = (name: string) => s.catalog.find(g => g.name === name);
 
   return (
@@ -85,7 +166,7 @@ function Overview() {
       )}
 
       <div className="cards">
-        {project.metamodels.map(m => {
+        {shown.map(m => {
           const inst = s.instances.find(i => i.metamodel === m);
           const g = grammar(m);
           return (
@@ -101,7 +182,7 @@ function Overview() {
             </article>
           );
         })}
-        {!project.metamodels.length && <EmptyState title="This project has no metamodels">Use “Manage metamodels” to choose some.</EmptyState>}
+        {!shown.length && <EmptyState title="This project has no metamodels">Use “Manage metamodels” to choose some.</EmptyState>}
       </div>
 
       {build && (
@@ -147,8 +228,14 @@ function MetamodelWorkspace({ metamodel }: { metamodel: string }) {
   const g = s.catalog.find(x => x.name === metamodel);
   // beside the text, a view of the same instance; the text itself cannot be its own neighbour
   // the views the metamodel brings come after the usual ones; if the one on screen is gone (its file changed), fall back to the text
-  const views = [...VIEWS, ...visualizationViews(s.workspace.visualizations[metamodel]).map(v => ({ value: v.id as ViewKind, label: v.label, title: v.error ?? v.description ?? v.label }))];
-  const current: ViewKind = views.some(v => v.value === s.instanceView) ? s.instanceView : 'text';
+  const everyView = [...VIEWS, ...visualizationViews(s.workspace.visualizations[metamodel]).map(v => ({ value: v.id as ViewKind, label: v.label, title: v.error ?? v.description ?? v.label }))];
+  const [choosing, setChoosing] = useState(false);
+  // the views the project offers for this metamodel (all of them unless it was asked otherwise)
+  const chosenViews = s.activeProject ? s.workspace.projects[s.activeProject]?.views?.[metamodel] : undefined;
+  const views = chosenViews
+    ? applySelection(everyView.map((v): ViewInfo => ({ id: v.value, label: v.label, kind: 'builtin' })), chosenViews).map(v => everyView.find(x => x.value === v.id)!)
+    : everyView;
+  const current: ViewKind = views.some(v => v.value === s.instanceView) ? s.instanceView : views[0]?.value ?? 'text';
   const side: ViewKind = current === 'text' ? 'form' : current;
 
   // Ctrl+Z / Ctrl+Shift+Z (or Ctrl+Y) outside the text editors, which have their own history
@@ -190,6 +277,7 @@ function MetamodelWorkspace({ metamodel }: { metamodel: string }) {
             <button className="icon" disabled={!inst.canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo" onClick={() => void s.redo(metamodel)}>↷</button>
           </span>
           <Segmented<ViewKind> value={s.split && current === 'text' ? 'form' : current} items={views} onChange={s.setInstanceView} />
+          <button className="link" onClick={() => setChoosing(true)} title="Choose which views this metamodel is offered in">Views…</button>
           <label className="toggle" title="Show the text next to the view">
             <input type="checkbox" checked={s.split} onChange={e => s.setSplit(e.target.checked)} /> Split with text
           </label>
@@ -209,6 +297,7 @@ function MetamodelWorkspace({ metamodel }: { metamodel: string }) {
         <ProblemList problems={inst.problems} metamodel={metamodel} />
         <button className="danger-text" onClick={() => { if (window.confirm(`Remove the ${metamodel} instance?`)) void s.removeInstance(metamodel); }}>Remove instance</button>
       </div>
+      {choosing && <ViewsDialog metamodel={metamodel} all={everyView} onClose={() => setChoosing(false)} />}
     </div>
   );
 }
@@ -232,7 +321,7 @@ export function ProjectPage() {
   }
 
   // one tab per metamodel of the project, plus instances left over from a metamodel that was deselected
-  const tabs = [...new Set([...project.metamodels, ...s.instances.map(i => i.metamodel)])];
+  const tabs = [...new Set([...project.metamodels.filter(m => atLevel(s, m)), ...s.instances.map(i => i.metamodel)])];
 
   return (
     <div className="page project">
@@ -245,6 +334,8 @@ export function ProjectPage() {
         </div>
         <button className="primary large" disabled={s.building} onClick={() => void s.buildProject()}>{s.building ? 'Building…' : 'Build model'}</button>
       </div>
+
+      <LevelSteps />
 
       <nav className="tabbar" role="tablist">
         <button role="tab" aria-selected={s.activeTab === 'overview'} className={s.activeTab === 'overview' ? 'on' : ''} onClick={() => s.selectTab('overview')}>Overview</button>

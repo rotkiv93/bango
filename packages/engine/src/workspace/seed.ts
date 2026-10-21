@@ -1,4 +1,4 @@
-import type { MetamodelCase } from '@bango/core';
+import { levelOfGrammar, type MetamodelCase } from '@bango/core';
 import type { WorkspaceData } from './data.js';
 
 // The layout of a folder of examples (`examples/seed` in this repository), in one place: the playground (files through
@@ -70,7 +70,16 @@ export function parseSeed(files: Record<string, string>): Seed {
 export function workspaceFromSeed(seed: Seed, options: { fixtures?: boolean } = {}): WorkspaceData {
   const projects: WorkspaceData['projects'] = {};
   for (const p of Object.values(seed.projects)) {
-    if (p.playground || options.fixtures) projects[p.name] = { name: p.name, metamodels: p.metamodels, instances: p.instances };
+    if (!p.playground && !options.fixtures) continue;
+    // the instances of a metamodel are kept with its level: level 0 (a product's) in `instances`, the models above it by level
+    const levels: Record<string, Record<string, string>> = {};
+    const instances: Record<string, string> = {};
+    for (const [metamodel, text] of Object.entries(p.instances)) {
+      const level = levelOfGrammar(seed.grammars[metamodel] ?? '');
+      if (level === 0) instances[metamodel] = text;
+      else levels[level] = { ...levels[level], [metamodel]: text };
+    }
+    projects[p.name] = { name: p.name, metamodels: p.metamodels, instances, ...(Object.keys(levels).length ? { levels } : {}) };
   }
   return { grammars: seed.grammars, constraints: seed.constraints, specs: seed.specs, imports: seed.imports, scopes: seed.scopes, visualizations: seed.visualizations, cases: seed.cases, projects };
 }

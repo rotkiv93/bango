@@ -98,7 +98,7 @@ export function ProjectsPage() {
                 >🗑</button>
               </div>
               <div className="chips">{p.metamodels.length ? p.metamodels.map(m => <Chip key={m} tone="accent">{m}</Chip>) : <span className="muted">no metamodels</span>}</div>
-              <p className="muted">{Object.keys(p.instances).length} of {p.metamodels.length} instance(s) defined</p>
+              <p className="muted">{Object.keys(p.instances).length + Object.values(p.levels ?? {}).reduce((n, texts) => n + Object.keys(texts).length, 0)} of {p.metamodels.length} instance(s) defined</p>
               <button onClick={() => void s.openProject(p.name)}>Open</button>
             </article>
           ))}

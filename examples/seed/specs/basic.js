@@ -1,5 +1,5 @@
-// JSON mapping: the root of the product specification. It owns `features` and `data.basicData`, and it lays out
-// the whole document: the empty slots below are filled in by the other metamodels (data model, GIS model,
+// JSON mapping: the root of the product specification. It owns `data.basicData`, and it lays out
+// the whole document: the empty slots below are filled in by the other metamodels (feature selection, data model, GIS model,
 // sensors, forms, lists, menus, static pages), and fix the order of the keys in the merged document.
 /** @type {Spec} */
 const spec = {
@@ -37,7 +37,7 @@ const spec = {
     if (model.extras.length) basicData.extra = Object.fromEntries(model.extras.map(e => [e.key, e.value]));
 
     return {
-      features: [...model.features],
+      features: [],         // featureselection
       data: {
         basicData,
         dataModel: {},        // datamodel

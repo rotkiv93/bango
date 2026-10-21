@@ -5,10 +5,17 @@ export interface ProjectData {
   name: string;
   /** metamodel (grammar) names */
   metamodels: string[];
-  /** metamodel name -> instance text */
+  /** metamodel name -> instance text, for the metamodels whose instances are at level 0: the final ones (a product's) */
   instances: Record<string, string>;
+  /**
+   * level (as text: `'1'`) -> metamodel name -> instance text, for the levels above 0: the models the final ones are made from (the feature
+   * model of an SPL is level 1; the selections of its products are level 0). See `levelOfGrammar`.
+   */
+  levels?: Record<string, Record<string, string>> | undefined;
   /** where the nodes of the visualizations were left, by metamodel and view */
   layouts?: Record<string, Record<string, Record<string, { x: number; y: number }>>> | undefined;
+  /** the views each metamodel is offered in, in order (`{ featuremodel: ['viz:uvl', 'viz:xml'] }`); a metamodel that is not here has every view */
+  views?: Record<string, string[]> | undefined;
 }
 
 /** Everything that is saved: the metamodels shared by every project (with their scripts and tests), plus the projects. */

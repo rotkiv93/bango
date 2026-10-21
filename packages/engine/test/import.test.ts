@@ -12,7 +12,8 @@ describe('importing a project from its JSON', () => {
 
     const result = await bango.importJson(expected as never);
     expect(result.errors).toEqual([]);
-    expect(result.skipped).toEqual([]);
+    // the SPL's feature model and the selection made from it are not in the JSON of a product: there is nothing to build them from
+    expect(result.skipped.sort()).toEqual(['featuremodel', 'featureselection']);
     expect(Object.keys(result.texts).sort()).toEqual(['basic', 'datamodel', 'gismodel', 'sensors']);
     // every new instance is fine, checked next to the others
     for (const [metamodel, problems] of Object.entries(result.problems)) expect(errors(problems), metamodel).toEqual([]);
@@ -22,7 +23,7 @@ describe('importing a project from its JSON', () => {
 
     // use the new instances: the project's JSON is the file we started from
     await bango.setInstances(result.texts);
-    expect(await bango.toProjectJson()).toEqual(expected);
+    expect(await bango.toProjectJson()).toEqual({ ...(expected as object), features: [] });
     for (const s of await bango.getInstances()) expect(errors(s.problems), s.metamodel).toEqual([]);
   });
 

@@ -12,6 +12,10 @@ export function defineBangoElements(registry: CustomElementRegistry = customElem
 
   class BangoInstance extends HTMLElement {
     static observedAttributes = ['metamodel', 'view'];
+    /** `views="viz:uvl,viz:xml"`: the views this element offers for its metamodel, in order (all of them when it is not there) */
+    private get offered(): string[] | undefined {
+      return this.getAttribute('views')?.split(',').map(v => v.trim()).filter(Boolean);
+    }
     private _engine?: EngineApi;
     private renderer?: ModelRenderer;
 
@@ -42,7 +46,9 @@ export function defineBangoElements(registry: CustomElementRegistry = customElem
     private async connect() {
       const metamodel = this.getAttribute('metamodel');
       if (this.renderer || !this._engine || !metamodel || !this.isConnected) return;
+      const offered = this.offered;
       const renderer = (this.renderer = new ModelRenderer(this._engine, {
+        ...(offered ? { views: { '*': offered } } : {}),
         onReveal: (m: string, range: Range0) => {
           const proceed = this.dispatchEvent(new CustomEvent('bango-reveal', { detail: { metamodel: m, range }, bubbles: true, cancelable: true }));
           if (proceed && m === this.getAttribute('metamodel')) void renderer.reveal(range);

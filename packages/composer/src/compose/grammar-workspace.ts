@@ -1,6 +1,6 @@
 import { AstUtils, EmptyFileSystem, type Grammar, type LangiumDocument, type LangiumDocuments } from 'langium';
 import { createLangiumGrammarServices, resolveImportUri, resolveTransitiveImports } from 'langium/grammar';
-import type { GrammarInfo } from '@bango/core';
+import { levelOfGrammar, type GrammarInfo } from '@bango/core';
 import { hasEntryRule } from '../grammar/flatten.js';
 import { documentUri, nameOfDocument, nameOfPath } from '../model/documents.js';
 import { toProblem, wholeFile } from '../model/problems.js';
@@ -16,7 +16,7 @@ export interface Build {
 function describeGrammar(text: string): string | undefined {
   for (const line of text.split('\n')) {
     const m = /^\s*\/\/\s?(.*)$/.exec(line);
-    if (m && m[1].trim()) return m[1].trim();
+    if (m && m[1].trim() && !/^@level\b/.test(m[1].trim())) return m[1].trim();
   }
   return undefined;
 }
@@ -39,6 +39,7 @@ export async function buildWorkspace(texts: Map<string, string>, authored: Map<s
     const isMetamodel = hasEntryRule(grammar);
     infos.push({
       name,
+      level: levelOfGrammar(authored.get(name) ?? ''),
       extension: isMetamodel ? (grammar.name ?? name).toLowerCase() : undefined,
       description: describeGrammar(authored.get(name) ?? ''),
       imports: grammar.imports.map(i => resolveImportUri(i)).filter(uri => !!uri).map(uri => nameOfPath(uri.path)),
@@ -48,6 +49,19 @@ export async function buildWorkspace(texts: Map<string, string>, authored: Map<s
       // grammars without an entry rule are libraries (e.g. shared terminals), not metamodels
       problems: (doc.diagnostics ?? []).map(toProblem).filter(p => isMetamodel || !/missing an entry parser rule/.test(p.message))
     });
+  }
+
+  // an instance can refer to instances of its own level or a higher one (a selection to the feature model it selects from), never to a lower:
+  // the lower level is made after it, from it
+  // (a library, a grammar with no entry rule, has no instances and so no level)
+  const levels = new Map(infos.filter(i => i.extension).map(i => [i.name, i.level]));
+  for (const i of infos) {
+    for (const imported of i.imports) {
+      const other = levels.get(imported);
+      if (i.extension && other !== undefined && other < i.level) {
+        i.problems.push(wholeFile('error', `'${i.name}' has its instances at level ${i.level}, but imports '${imported}', whose are at level ${other}: a model can refer to models of its own level or a higher one, not a lower one`));
+      }
+    }
   }
 
   // the language registry maps one file extension to one language

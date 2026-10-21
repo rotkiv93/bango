@@ -1,5 +1,5 @@
 import { ModelComposer } from '@bango/composer';
-import { messagesOf, type BangoApi, type Problem } from '@bango/core';
+import { messagesOf, levelOfGrammar, type BangoApi, type Problem } from '@bango/core';
 import { Bango } from '@bango/engine';
 import { loadSeed, type Seed, type SeedProject } from './seed.js';
 
@@ -42,6 +42,11 @@ export async function openProject(name: string, bango = new Bango()): Promise<Op
   const project = seed.projects[name];
   await feedSeed(bango, seed);
   await bango.compose(project.metamodels);
-  for (const [metamodel, text] of Object.entries(project.instances)) await bango.setText(metamodel, text);
-  return { bango, seed, project };
+  // the models of the levels above 0 (a feature model) are offered to the product read-only, as a controller does at level 0
+  const above = Object.entries(project.instances).filter(([metamodel]) => levelOfGrammar(seed.grammars[metamodel] ?? '') > 0);
+  await bango.setContributed(above.map(([metamodel, text]) => ({ origin: `level-${levelOfGrammar(seed.grammars[metamodel] ?? '')}`, metamodel, text })));
+  for (const [metamodel, text] of Object.entries(project.instances)) {
+    if (!above.some(([m]) => m === metamodel)) await bango.setText(metamodel, text);
+  }
+  return { bango, seed, project: { ...project, instances: Object.fromEntries(Object.entries(project.instances).filter(([m]) => !above.some(([c]) => c === m))) } };
 }

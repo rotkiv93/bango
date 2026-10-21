@@ -247,7 +247,7 @@ describe('workspace controller: build and import', () => {
     const original = controller.state.instances.find(i => i.metamodel === 'sensors')!.text;
     controller.editScript('import', 'sensors', '');
     const preview = await controller.previewImport(seed.expected.gresint as never);
-    expect(preview.skipped).toEqual(['sensors']);
+    expect(preview.skipped.sort()).toEqual(['featuremodel', 'featureselection', 'sensors']);
     expect(Object.keys(preview.texts).sort()).toEqual(['basic', 'datamodel', 'gismodel']);
     await controller.applyImport(preview.texts);
     expect(controller.state.instances.find(i => i.metamodel === 'sensors')!.text).toBe(original);
@@ -286,7 +286,7 @@ describe('workspace controller: saving', () => {
     const { controller } = await ready({ storage: new MemoryStorage(old as WorkspaceData) });
     const { workspace } = controller.state;
     expect(Object.keys(workspace.imports).sort()).toEqual(METAMODELS);
-    expect(Object.keys(workspace.scopes).sort()).toEqual(['browser', 'gismodel', 'sensors']);
+    expect(Object.keys(workspace.scopes).sort()).toEqual(['browser', 'featuremodel', 'featureselection', 'gismodel', 'sensors']);
     expect(Object.keys(workspace.cases).length).toBeGreaterThan(0);
     expect(workspace.specs).toEqual({});
     // what the user had is kept
@@ -298,7 +298,7 @@ describe('workspace controller: saving', () => {
     const old = workspaceFromSeed(loadSeed()) as Partial<WorkspaceData>;
     delete old.visualizations;
     const { controller } = await ready({ storage: new MemoryStorage(old as WorkspaceData) });
-    expect(Object.keys(controller.state.workspace.visualizations).sort()).toEqual(['datamodel', 'sensors']);
+    expect(Object.keys(controller.state.workspace.visualizations).sort()).toEqual(['datamodel', 'featuremodel', 'featureselection', 'sensors']);
   });
 
   it('keeps the visualizations of a metamodel without sending them to the engine, and the nodes of a project where they were left', async () => {

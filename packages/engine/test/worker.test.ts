@@ -67,7 +67,7 @@ describe('worker boundary', () => {
     const result = await client.importJson(seed.expected.gresint as never);
     expect(result.errors).toEqual([]);
     await client.setInstances(result.texts);
-    expect(await client.toProjectJson()).toEqual(seed.expected.gresint);
+    expect(await client.toProjectJson()).toEqual({ ...(seed.expected.gresint as object), features: [] });
     close();
   });
 

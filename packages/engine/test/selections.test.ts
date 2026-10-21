@@ -41,10 +41,10 @@ describe('every selection of the shipped metamodels', () => {
     expect(requirements(graph, 'menus')).toEqual([]);
   });
 
-  it('check() agrees with the import graph on all 255 selections, and what it suggests is itself valid', async () => {
+  it('check() agrees with the import graph on every selection, and what it suggests is itself valid', async () => {
     const { composer } = composerWith();
     const all = subsets(METAMODELS);
-    expect(all).toHaveLength(255);
+    expect(all).toHaveLength(2 ** METAMODELS.length - 1);
     for (const names of all) {
       const missing = names.flatMap(n => requirements(graph, n).filter(r => !names.includes(r)).map(r => `${n}>${r}`)).sort();
       const check = await composer.check(names);

@@ -1,9 +1,10 @@
 # Architecture
 
-Bango has two levels, and three modules that connect them, on top of one small package of shared data.
+Bango has **metamodels and models, and the models have levels**; three modules connect them, on top of one small package of shared data.
 
 - **Metamodels**: what can be said. A metamodel is a [Langium](https://langium.org) grammar: `datamodel` says what an entity is, `gismodel` what a layer is. Metamodels can refer to each other: a map layer must show a data-model entity.
-- **Instances**: what is said. A project chooses metamodels and holds one instance (a text) of each. Instances are checked against their metamodel *and against each other*.
+- **Models** (instances): what is said. A project chooses metamodels and holds one model (a text) of each. Models are checked against their metamodel *and against each other*.
+- **Levels**: where a model sits. Most models are final (level 0, a product's). A metamodel can say its models are *types of other models* (`// @level 1`: the feature model of an SPL, which the selections of its products choose from), and a project is then worked through level by level, from the highest down. See [Levels](levels.md), which also says how this relates to potency-based multilevel modelling and to staged configuration of feature models.
 
 ```
  grammars  ─▶  @bango/composer  ─▶  Composition  ─▶  @bango/engine  ─▶  InstanceState  ─▶  @bango/renderer

@@ -1,4 +1,4 @@
-// Import mapping: the inverse of basic.spec.js. Builds the basic instance from `features` and `data.basicData`.
+// Import mapping: the inverse of basic.spec.js. Builds the basic instance from `data.basicData`.
 // What the mapping would have filled in anyway (the languages, the package, the SRID) is left out of the text.
 /** @type {Import} */
 const importer = function (json, { n }) {
@@ -23,8 +23,7 @@ const importer = function (json, { n }) {
     elasticUris: b.elastic?.uris,
     elasticUser: b.elastic?.username,
     elasticPassword: b.elastic?.password,
-    extras: Object.entries(b.extra ?? {}).map(([key, value]) => n('ExtraOption', { key, value: String(value) })),
-    features: json.features
+    extras: Object.entries(b.extra ?? {}).map(([key, value]) => n('ExtraOption', { key, value: String(value) }))
   });
 };
 

@@ -41,6 +41,8 @@ export interface Problem {
 export interface GrammarInfo {
   /** grammar file name without extension, e.g. `datamodel` */
   name: string;
+  /** the level of its instances: `// @level n` in a comment of the grammar, 0 without it (see `levelOfGrammar`) */
+  level: number;
   /** file extension of its instances; undefined for libraries (grammars without an entry rule) */
   extension?: string;
   imports: string[];
@@ -55,6 +57,8 @@ export interface LanguageInfo {
   /** metamodel name */
   name: string;
   extension: string;
+  /** the level of its instances (see `GrammarInfo.level`) */
+  level: number;
   /** every keyword literal of the grammar and its imports, used for highlighting */
   keywords: string[];
   /** the metamodel has an import mapping, so `importJson` can fill its instance from a project's JSON */
@@ -84,6 +88,8 @@ export interface TypeRename {
 export interface CompositionInfo {
   /** metamodels the project asked for */
   selection: string[];
+  /** the levels the selected metamodels have instances at, from the highest to 0 (always there): the order a project is worked through */
+  levels: number[];
   grammars: GrammarInfo[];
   /** metamodels of the selection that can be used right now */
   languages: LanguageInfo[];

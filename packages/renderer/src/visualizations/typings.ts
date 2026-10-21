@@ -28,6 +28,37 @@ interface EngineApi {
   getInstance(metamodel: string): Promise<InstanceState>;
   getInstances(): Promise<InstanceState[]>;
   toJson(metamodel: string): Promise<unknown>;
+  setText(metamodel: string, text: string): Promise<InstanceState>;
+  importJson(json: unknown): Promise<{ texts: Record<string, string>; errors: string[] }>;
+}
+
+interface CodeRule { match: RegExp; token: string }
+interface CodeProblem { message: string; line: number; column?: number; endColumn?: number; severity?: 'error' | 'warning' | 'info' }
+interface CodeSpan { line: number; column: number; endColumn: number; endLine?: number }
+interface CodeCompletion { label: string; insert?: string; detail?: string; kind?: 'keyword' | 'symbol' | 'operator' | 'snippet' }
+interface CodeSymbol { name: string; detail?: string; kind?: 'symbol' | 'group' | 'key'; span: CodeSpan; extent?: CodeSpan; children?: CodeSymbol[] }
+/** What an editor knows about a language, the way a language server tells it; positions are 1-based. Monaco shows it, a text area does not. */
+interface CodeIntelligence {
+  complete?(text: string, at: { line: number; column: number }): CodeCompletion[];
+  hover?(text: string, at: { line: number; column: number }): string | undefined;
+  definition?(text: string, at: { line: number; column: number }): CodeSpan | undefined;
+  references?(text: string, at: { line: number; column: number }): CodeSpan[];
+  prepareRename?(text: string, at: { line: number; column: number }): { span: CodeSpan; text: string } | { message: string } | undefined;
+  rename?(text: string, at: { line: number; column: number }, name: string): { span: CodeSpan; text: string }[];
+  symbols?(text: string): CodeSymbol[];
+  format?(text: string): string | undefined;
+  problems?(text: string): CodeProblem[];
+  triggers?: string[];
+}
+type CodeCommand = 'outline' | 'format' | 'rename' | 'definition' | 'references' | 'find' | 'completion';
+interface CodeEditorHandle {
+  getValue(): string;
+  setValue(text: string): void;
+  setProblems(problems: CodeProblem[]): void;
+  hasFocus(): boolean;
+  run(command: CodeCommand): void;
+  reveal(span: CodeSpan): void;
+  dispose(): void;
 }
 
 type Positions = Record<string, { x: number; y: number }>;
@@ -83,6 +114,8 @@ interface VisualizationKit {
   /** edits the instance by its tree; what the grammar refuses is reported to \`onFailure\` */
   editor(engine: EngineApi, metamodel: string, onFailure?: (message: string) => void): Editor;
   fit(text: string, width: number): string;
+  /** a text editor with colours (\`rules\`) for a language and marks for problems: Monaco when the page has it, a text area otherwise */
+  codeEditor(el: HTMLElement, options: { language: string; value?: string; rules?: CodeRule[]; readOnly?: boolean; onChange?(value: string): void | Promise<unknown>; debounceMs?: number; intelligence?: CodeIntelligence; indentAfter?: RegExp }): CodeEditorHandle;
 }
 
 interface VisualizationContext {

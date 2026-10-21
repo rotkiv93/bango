@@ -4,6 +4,7 @@ import { FormRenderer } from '../views/form/form-renderer.js';
 import { MemoryLayoutStore, VISUALIZATION_PREFIX, VisualizationStore, kit, loadVisualizations, visualizationViews } from '../visualizations/store.js';
 import type { LayoutStore, ViewInfo, Visualization, VisualizationState } from '../visualizations/types.js';
 import { getRenderer, registeredViews } from './registry.js';
+import { applySelection, selectionFor, type ViewSelections } from './view-selection.js';
 import { injectStyles } from '../dom/styles.js';
 import type { InstanceRenderer, ViewKind } from './types.js';
 
@@ -21,6 +22,11 @@ export interface ModelRendererOptions {
   layouts?: LayoutStore;
   /** a visualization has a panel at its side that edits the node you select (default true) */
   inspector?: boolean;
+  /**
+   * Which views each metamodel is offered in, and in what order: `{ featuremodel: ['viz:uvl', 'viz:xml'] }`, or `{ '*': { exclude: ['ast'] } }`.
+   * Every view is offered by default. A host that wants a metamodel configured in one format only says so here.
+   */
+  views?: ViewSelections;
 }
 
 const BUILTIN_LABELS: Record<string, string> = {
@@ -58,7 +64,7 @@ export class ModelRenderer {
   /** The views this metamodel can be shown in: the built-in ones, and those it brings (named `viz:<id>`). */
   views(metamodel: string = this._metamodel): ViewInfo[] {
     const builtin = registeredViews().filter(id => id in BUILTIN_LABELS).map((id): ViewInfo => ({ id, label: BUILTIN_LABELS[id], kind: 'builtin' }));
-    return [...builtin, ...visualizationViews(this.options.visualizations?.get(metamodel))];
+    return applySelection([...builtin, ...visualizationViews(this.options.visualizations?.get(metamodel))], selectionFor(this.options.views, metamodel));
   }
 
   /** Called when the visualizations of some metamodel change (so a tab list can be redrawn). Returns what stops it. */
@@ -80,7 +86,9 @@ export class ModelRenderer {
       if (this._view.startsWith(VISUALIZATION_PREFIX) && this.el) void this.show(this._view).catch(() => undefined);
     });
     if (stopWatching) { const stop = this.unsubscribe; this.unsubscribe = () => { stop(); stopWatching(); }; }
-    await this.show(view);
+    // when the host chose the views, the one asked for may not be among them: start from the first it offers
+    const offered = selectionFor(this.options.views, metamodel) ? this.views(metamodel) : [];
+    await this.show(offered.length && !offered.some(v => v.id === view) ? offered[0].id : view);
   }
 
   async setView(view: ViewKind): Promise<void> {

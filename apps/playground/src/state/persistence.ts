@@ -4,7 +4,8 @@ import type { Theme } from './types.js';
 
 // v6: metamodels bring visualizations (a class diagram, a sensor diagram), and the data model has enumerations and inheritance, so the
 // examples are not what an older saved workspace has
-const STORAGE_KEY = 'bango-workspace-v6';
+// v8: a metamodel has a level (`// @level n`): the models of the levels above 0 (a feature model) are what the final ones are made from
+const STORAGE_KEY = 'bango-workspace-v8';
 const THEME_KEY = 'bango-theme';
 
 /** The workspace in the browser's IndexedDB. When storage is unavailable the playground still works, it just forgets. */

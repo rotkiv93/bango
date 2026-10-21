@@ -132,8 +132,12 @@ export function applyEditToText(ctx: EditContext, op: EditOp): string {
       if (!type) throw new Error(`No node type can be created for '${op.feature}'`);
       const child = defaultDto(type, schema, ctx.refCandidates, 0, { container: node, feature: op.feature });
       if (node === root && field.many) {
-        // top-level element: append instead of reprinting the whole file (keeps comments and layout)
-        return text.trimEnd() + '\n' + printer.print(child, 0) + '\n';
+        // top-level element: append instead of reprinting the whole file (keeps comments and layout), when the grammar writes it at the end:
+        // the root printed with the child is the root printed without it, then the child (a list inside `{ ... }` is not at the end)
+        const [before, after] = [toAstDto(root), toAstDto(root)];
+        listOf(after.children, op.feature).push(child);
+        const atEnd = printer.print(after, 0).trim() === `${printer.print(before, 0).trimEnd()}\n${printer.print(child, 0)}`.trim();
+        if (atEnd) return text.trimEnd() + '\n' + printer.print(child, 0) + '\n';
       }
       return reprint(node, dto => {
         if (field.many) listOf(dto.children, op.feature).push(child);
