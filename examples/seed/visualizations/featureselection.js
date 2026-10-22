@@ -6,7 +6,7 @@
 // is shown as implied. Groups say what they ask for (exactly one of an alternative, at least one of an or), and what is wrong with the
 // selection is listed at the top.
 
-const GROUP_LABEL = { mandatory: 'mandatory', optional: 'optional', alternative: 'choose exactly one', or: 'choose at least one' };
+const GROUP_LABEL = { mandatory: 'mandatory', optional: 'optional', alternative: 'alternative', or: 'or' };
 
 /** what a group asks for; a cardinality group `[m..n]` says how many */
 const groupLabel = g => {
