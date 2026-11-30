@@ -36,10 +36,18 @@ export interface VisualizationState extends InstanceState {
 /** An `InstanceRenderer` that draws offered instances too. */
 interface VisualizationRenderer extends Omit<InstanceRenderer, 'update'> {
   update(state: VisualizationState): void | Promise<void>;
+  /** the host turned read-only on or off (`ctx.readOnly` has the new value) */
+  setReadOnly?(readOnly: boolean): void;
+  /** the host closed the panel of the selected element: forget the selection, so selecting it again opens the panel again */
+  deselect?(): void;
+  /** show this node's place in the diagram (the host asks, from an analysis result, say) */
+  focus?(name: string): void;
 }
 
 export interface VisualizationContext extends RenderContext {
   layout: LayoutHandle;
+  /** the host does not want the model changed from here: a visualization hides what edits */
+  readOnly: boolean;
   /** Show the node at `path` in the inspector (a form for that node alone), or close it with `null`. */
   inspect(path: PathStep[] | null): void;
 }
@@ -81,7 +89,8 @@ export interface Editor {
   remove(path: PathStep[], feature?: string, index?: number): Promise<boolean>;
 }
 
-export type EdgeEnd = 'none' | 'arrow' | 'triangle' | 'diamond';
+/** `dot` is a filled circle and `circle` a hollow one, on the edge itself (the marks of a feature model: mandatory and optional) */
+export type EdgeEnd = 'none' | 'arrow' | 'triangle' | 'diamond' | 'dot' | 'circle';
 
 export interface CanvasNode {
   id: string;
@@ -93,6 +102,8 @@ export interface CanvasNode {
   handle?: boolean;
   /** cannot be moved */
   fixed?: boolean;
+  /** the text `find` looks in (the id by default) */
+  label?: string;
 }
 
 export interface CanvasEdge {
@@ -120,6 +131,18 @@ export interface CanvasOptions {
   onConnect?(from: string, to: string, modifiers: { shift: boolean }): void;
   /** a node was moved (called when the move ends) */
   onMove?(positions: LayoutPositions): void;
+  /** nodes cannot be moved, connected or deleted (selecting and opening still work) */
+  readOnly?: boolean;
+  /** `tree` draws the edges of the hierarchy as elbows from a parent to its children; `feature` as straight lines from the middle of the side of the parent that faces the children to the middle of the facing side of each child, as a feature model is drawn (default `straight`) */
+  edgeStyle?: 'straight' | 'tree' | 'feature';
+  /** extra drawing that follows the nodes (the arcs of a feature model's groups): called each time they are placed, it gets where the boxes are and returns what to draw under the nodes */
+  decorate?(view: { box(id: string): { x: number; y: number; w: number; h: number } | undefined; direction: 'down' | 'right' | 'up' }): SVGElement[];
+  /** the first view of a diagram never zooms out below this (default 0.65, where a 12px label is about 8px); when the diagram is larger it shows the start of it. `fit` and auto layout always show everything */
+  minFitZoom?: number;
+  /** a small map of the diagram to jump around in: `auto` shows it from 25 nodes on (default) */
+  minimap?: boolean | 'auto';
+  /** the nodes that are collapsed changed */
+  onCollapse?(collapsed: string[]): void;
 }
 
 export interface BoxNode {
@@ -133,10 +156,28 @@ export interface BoxLayoutOptions {
   hierarchy?: [string, string][];
   /** other links; linked nodes are kept close */
   links?: [string, string][];
-  direction?: 'down' | 'right';
+  direction?: 'down' | 'right' | 'up';
   gap?: number;
   /** a row is wrapped at this width (default 1400) */
   maxWidth?: number;
+  /** lay the `hierarchy` out as a tidy tree with nodes that collapse (see `treeLayout`) instead of in rows */
+  tree?: boolean;
+  /** with `tree`: levels deeper than this start collapsed (the first time only) */
+  initialDepth?: number;
+}
+
+export interface TreeLayoutOptions {
+  /** `parent -> child` pairs; a parent is centred over its children */
+  hierarchy?: [string, string][];
+  /** `down` puts the levels top to bottom, `right` left to right, `up` bottom to top (default `down`) */
+  direction?: 'down' | 'right' | 'up';
+  /** space between siblings (default 16) and between levels (default 56) */
+  nodeGap?: number;
+  levelGap?: number;
+  /** nodes whose descendants are hidden: those get no position */
+  collapsed?: Set<string>;
+  /** nodes without a relation go in rows wrapped at this width (default 1200) */
+  looseWrap?: number;
 }
 
 /** The part of `@bango/renderer` that a visualization draws with. The metamodel's file is given it as `kit`. */
@@ -148,6 +189,10 @@ export interface VisualizationKit {
   /** a pannable, zoomable canvas of draggable nodes joined by edges */
   Canvas: new (options?: CanvasOptions) => import('./canvas.js').Canvas;
   boxLayout(nodes: BoxNode[], options?: BoxLayoutOptions): LayoutPositions;
+  /** a tidy tree: parents centred over their children, subtrees that do not overlap, collapsible */
+  treeLayout(nodes: BoxNode[], options?: TreeLayoutOptions): LayoutPositions;
+  /** how many nodes hide under each node of a hierarchy (for a `+N` badge) */
+  descendantCounts(nodes: BoxNode[], hierarchy: [string, string][]): Map<string, number>;
   /** put the nodes of each column under one another, the columns side by side */
   columnLayout(columns: BoxNode[][], options?: { gap?: number }): LayoutPositions;
   /** the text of every node a metamodel gives a name, with its path in the instance */

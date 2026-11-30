@@ -153,6 +153,9 @@ export class PreviewPanel implements Panel {
     this.renderer = renderer;
     await this.ensureInstance();
     if (this.disposed) return;
+    // the host may not offer the view the preview starts on
+    const offered = this.offered();
+    if (offered.length && !offered.some(v => v.view === this.view)) { this.view = offered[0].view; this.paintViews(); }
     await renderer.mount(this.host, studio.metamodel, this.view);
   }
 
@@ -170,10 +173,20 @@ export class PreviewPanel implements Panel {
   }
 
   /** The buttons: the fixed views, then those the metamodel brings (a broken file is one button that says why). */
-  private paintViews(): void {
+  private offered(): { view: string; label: string; title: string }[] {
     const { studio } = this;
     const brought = studio.renderer.visualizationViews(studio.visualizations.get(studio.metamodel));
-    const views = [...PREVIEW_VIEWS, ...brought.map(v => ({ view: v.id, label: v.label, title: v.error ?? v.description ?? v.label }))];
+    let views = [...PREVIEW_VIEWS, ...brought.map(v => ({ view: v.id, label: v.label, title: v.error ?? v.description ?? v.label }))];
+    // the host may offer fewer of them, or in another order
+    if (studio.input.previewViews && studio.renderer.applySelection) {
+      const kept = studio.renderer.applySelection(views.map(v => ({ ...v, id: v.view, kind: 'builtin' as const })), studio.input.previewViews);
+      views = kept.map(v => ({ view: v.id, label: v.label, title: (v as unknown as { title: string }).title }));
+    }
+    return views;
+  }
+
+  private paintViews(): void {
+    const views = this.offered();
     clear(this.seg);
     for (const { view, label, title } of views) {
       this.seg.appendChild(h('button', { type: 'button', title, 'aria-pressed': view === this.view, onclick: () => void this.setView(view) }, label));

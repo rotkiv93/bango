@@ -27,7 +27,16 @@ export interface ModelRendererOptions {
    * Every view is offered by default. A host that wants a metamodel configured in one format only says so here.
    */
   views?: ViewSelections;
+  /** The names the tabs show, by view id (`{ 'viz:uvl': 'UVL text' }`), for every metamodel or from a function of the metamodel. Not named: its own label. */
+  labels?: Record<string, string> | ((metamodel: string) => Record<string, string> | undefined);
+  /** The view a metamodel opens on when `mount` is not told (`{ featuremodel: 'viz:uvl' }`). Ignored when the host's selection leaves it out. */
+  defaultViews?: Record<string, string>;
+  /** The model is not edited from here: visualizations hide what edits (`ctx.readOnly`). Can change later with `setReadOnly`. */
+  readOnly?: boolean;
 }
+
+/** What `ModelRenderer.configure` can change once it is mounted. */
+export type ModelRendererConfig = Pick<ModelRendererOptions, 'views' | 'labels' | 'defaultViews'>;
 
 const BUILTIN_LABELS: Record<string, string> = {
   text: 'Text', form: 'Form', diagram: 'Diagram', ast: 'AST', 'project-ast': 'Project AST', json: 'JSON', 'project-json': 'Project JSON'
@@ -64,7 +73,34 @@ export class ModelRenderer {
   /** The views this metamodel can be shown in: the built-in ones, and those it brings (named `viz:<id>`). */
   views(metamodel: string = this._metamodel): ViewInfo[] {
     const builtin = registeredViews().filter(id => id in BUILTIN_LABELS).map((id): ViewInfo => ({ id, label: BUILTIN_LABELS[id], kind: 'builtin' }));
-    return applySelection([...builtin, ...visualizationViews(this.options.visualizations?.get(metamodel))], selectionFor(this.options.views, metamodel));
+    const labels = typeof this.options.labels === 'function' ? this.options.labels(metamodel) : this.options.labels;
+    const chosen = applySelection([...builtin, ...visualizationViews(this.options.visualizations?.get(metamodel))], selectionFor(this.options.views, metamodel));
+    return labels ? chosen.map(v => (labels[v.id] ? { ...v, label: labels[v.id] } : v)) : chosen;
+  }
+
+  /** The view a metamodel opens on: the one the host asked for if it is offered, else the first it offers. */
+  defaultView(metamodel: string = this._metamodel): ViewKind | undefined {
+    const offered = this.views(metamodel);
+    const wanted = this.options.defaultViews?.[metamodel] ?? this.options.defaultViews?.['*'];
+    return offered.find(v => v.id === wanted)?.id ?? offered[0]?.id;
+  }
+
+  /** Change which views are offered, how they are called and which one opens first; the current view is replaced if it is no longer offered. */
+  async configure(config: ModelRendererConfig): Promise<void> {
+    this.options = { ...this.options, ...config };
+    const offered = this.views();
+    if (this.el && offered.length && !offered.some(v => v.id === this._view)) await this.show(this.defaultView() ?? offered[0].id);
+  }
+
+  /** The model is (not) edited from here. A visualization that cares (`setReadOnly`) hides what edits. */
+  setReadOnly(readOnly: boolean): void {
+    this.options = { ...this.options, readOnly };
+    (this.renderer as { setReadOnly?(r: boolean): void } | undefined)?.setReadOnly?.(readOnly);
+  }
+
+  /** Ask the current view to show a node by name (a visualization that can: it opens the way to it and selects it). */
+  focus(name: string): void {
+    (this.renderer as { focus?(n: string): void } | undefined)?.focus?.(name);
   }
 
   /** Called when the visualizations of some metamodel change (so a tab list can be redrawn). Returns what stops it. */
@@ -72,7 +108,7 @@ export class ModelRenderer {
     return this.options.visualizations?.subscribe(listener) ?? (() => undefined);
   }
 
-  async mount(el: HTMLElement, metamodel: string, view: ViewKind = 'text'): Promise<void> {
+  async mount(el: HTMLElement, metamodel: string, view?: ViewKind): Promise<void> {
     if (this.el) throw new Error('This ModelRenderer is already mounted; call dispose() first');
     this.disposed = false;
     this.el = el;
@@ -88,7 +124,8 @@ export class ModelRenderer {
     if (stopWatching) { const stop = this.unsubscribe; this.unsubscribe = () => { stop(); stopWatching(); }; }
     // when the host chose the views, the one asked for may not be among them: start from the first it offers
     const offered = selectionFor(this.options.views, metamodel) ? this.views(metamodel) : [];
-    await this.show(offered.length && !offered.some(v => v.id === view) ? offered[0].id : view);
+    const wanted = view ?? this.options.defaultViews?.[metamodel] ?? this.options.defaultViews?.['*'] ?? 'text';
+    await this.show(offered.length && !offered.some(v => v.id === wanted) ? offered[0].id : wanted);
   }
 
   async setView(view: ViewKind): Promise<void> {
@@ -167,6 +204,7 @@ export class ModelRenderer {
       return;
     }
 
+    const self = this;
     const context = {
       engine: this.engine,
       metamodel: this._metamodel,
@@ -187,7 +225,8 @@ export class ModelRenderer {
             get: () => this.layouts.get(this._metamodel, view),
             set: positions => this.layouts.set(this._metamodel, view, positions)
           },
-          inspect: path => this.inspect(path)
+          inspect: path => this.inspect(path),
+          get readOnly() { return self.options.readOnly === true; }
         }, kit);
       } catch (e) {
         this._view = view;
@@ -227,15 +266,39 @@ export class ModelRenderer {
   private makeInspector(context: { engine: EngineApi; metamodel: string; reveal(metamodel: string, range: Range0): void }) {
     const panel = h('div', { class: 'bango-inspector' });
     panel.style.display = 'none';
+    const body = h('div', { class: 'bango-inspector-body' });
+    const wide = h('button', { type: 'button', class: 'bango-inspector-btn', title: 'Wider or narrower', 'aria-label': 'Wider or narrower', onclick: () => {
+      panel.classList.toggle('bango-inspector-wide');
+      panel.style.width = '';
+    } }, '\u2194');
+    const close = h('button', { type: 'button', class: 'bango-inspector-btn', title: 'Close', 'aria-label': 'Close', onclick: () => {
+      this.inspect(null);
+      // the view forgets the selection, so that selecting the same element again opens this panel again
+      (this.renderer as { deselect?(): void } | undefined)?.deselect?.();
+    } }, '\u2715');
+    // drag the left edge to make it as wide as is comfortable
+    const grip = h('div', { class: 'bango-inspector-grip', role: 'separator', 'aria-orientation': 'vertical', title: 'Drag to resize' });
+    grip.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      grip.setPointerCapture?.(e.pointerId);
+      const startX = e.clientX, startWidth = panel.getBoundingClientRect().width;
+      const move = (m: PointerEvent) => { panel.classList.remove('bango-inspector-wide'); panel.style.width = `${startWidth + (startX - m.clientX)}px`; };
+      const up = () => { grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); };
+      grip.addEventListener('pointermove', move);
+      grip.addEventListener('pointerup', up);
+    });
+    panel.append(grip, h('div', { class: 'bango-inspector-bar' }, h('span', { class: 'bango-inspector-title' }, 'Selected element'), wide, close), body);
     this.container!.appendChild(panel);
     const form = new FormRenderer(context);
-    form.mount(panel);
+    form.mount(body);
     return { form, panel };
   }
 
   private inspect(path: PathStep[] | null) {
     const inspector = this.inspector;
     if (!inspector) return;
+    // nothing is edited from a read-only view: the panel of the selected element (a form) has no use there
+    if (path && this.options.readOnly) return;
     inspector.panel.style.display = path ? '' : 'none';
     inspector.form.focus(path ?? undefined);
     // the form has the instance only after an update: ask for it when it is shown the first time

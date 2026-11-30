@@ -117,6 +117,45 @@ describe('MetamodelStudio', () => {
     expect([...el.querySelectorAll('.bs-tab')].map(t => t.textContent)).toEqual(['Grammar']);
   });
 
+  describe('choosing the tabs', () => {
+    const names = (el: HTMLElement) => [...el.querySelectorAll('.bs-tab')].map(t => t.textContent!.replace(/ [•(].*/, ''));
+
+    it('shows only the tabs asked for, in that order, with the names asked for', async () => {
+      const { el } = await open({ tabs: ['tests', 'grammar', 'preview'], tabLabels: { tests: 'Cases' } });
+      expect(names(el)).toEqual(['Cases', 'Grammar', 'Preview']);
+    });
+
+    it('ignores tabs that do not apply, and shows them all when nothing is left', async () => {
+      const lib = await open({ metamodel: 'common', files: filesOf('common'), dependencies: {}, tabs: ['preview', 'grammar'] });
+      expect(names(lib.el)).toEqual(['Grammar']);
+      const none = await open({ tabs: [] });
+      expect(names(none.el)).toHaveLength(11);
+    });
+
+    it('opens on the default tab, or on the first one shown', async () => {
+      const a = await open({ tabs: ['grammar', 'constraints', 'tests'], defaultTab: 'tests' });
+      expect(tab(a.el, 'Tests').getAttribute('aria-selected')).toBe('true');
+      const b = await open({ tabs: ['constraints', 'grammar'], defaultTab: 'preview' });
+      expect(tab(b.el, 'Constraints').getAttribute('aria-selected')).toBe('true');
+    });
+
+    it('lists every tab that applies, with its own name, whatever is shown', async () => {
+      const { studio } = await open({ tabs: ['grammar'] });
+      expect(studio.availableTabs().map(t => t.id)).toEqual(['grammar', 'constraints', 'scope', 'spec', 'import', 'visualizations', 'tests', 'composed', 'ast', 'preview', 'dependencies']);
+      expect(studio.availableTabs()[3]).toMatchObject({ id: 'spec', label: 'JSON mapping' });
+      expect(studio.tabsShown()).toEqual(['grammar']);
+    });
+
+    it('can be changed while open, and moves off a tab that is gone', async () => {
+      const { studio, el } = await open();
+      studio.show('tests');
+      studio.configure({ tabs: ['grammar', 'scope'], tabLabels: { scope: 'Where' } });
+      expect(names(el)).toEqual(['Grammar', 'Where']);
+      expect(tab(el, 'Grammar').getAttribute('aria-selected')).toBe('true');
+      expect(studio.tabsShown()).toEqual(['grammar', 'scope']);
+    });
+  });
+
   it('tells the page what was edited, and which files differ from the saved ones', async () => {
     const { studio } = await open();
     const changes: string[] = [];

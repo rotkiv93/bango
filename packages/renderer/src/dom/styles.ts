@@ -64,14 +64,37 @@ export const CSS = `
 /* visualizations: a canvas of nodes, and the inspector at its side */
 .bango-view-viz { display: flex; overflow: hidden; }
 .bango-viz-main { position: relative; flex: 1; min-width: 0; }
-.bango-inspector { width: 340px; flex: none; overflow: auto; border-left: 1px solid var(--bango-line, #3c3c3c); background: var(--bango-panel, #252526); }
+.bango-inspector { position: relative; display: flex; flex-direction: column; flex: 0 0 auto; width: 35%; min-width: 22em; max-width: 75%; border-left: 1px solid var(--bango-line, #3c3c3c); background: var(--bango-panel, #252526); }
+.bango-inspector-wide { width: 60%; }
+.bango-inspector-bar { display: flex; align-items: center; gap: .25em; padding: .4em .6em; border-bottom: 1px solid var(--bango-line, #3c3c3c); }
+.bango-inspector-title { flex: 1; font-weight: 600; }
+.bango-inspector-btn { background: none; border: 0; border-radius: .3em; padding: .2em .5em; color: inherit; cursor: pointer; opacity: .75; font: inherit; }
+.bango-inspector-btn:hover { opacity: 1; background: var(--bango-input, #3c3c3c); }
+.bango-inspector-body { flex: 1; min-height: 0; overflow: auto; padding: .25em; font-size: 1.1em; }
+.bango-inspector-grip { position: absolute; top: 0; bottom: 0; left: -.25em; width: .5em; cursor: col-resize; z-index: 2; }
+.bango-inspector-grip:hover { background: var(--bango-accent, #3794ff); opacity: .4; }
 .bango-canvas { position: absolute; inset: 0; overflow: hidden; outline: none; }
 .bango-canvas > svg { width: 100%; height: 100%; display: block; cursor: grab; }
 .bango-canvas > svg.bango-panning { cursor: grabbing; }
+.bango-canvas { color: var(--bango-fg, #d4d4d4); }
 .bango-cnode { cursor: move; }
 .bango-cnode text { fill: var(--bango-fg, #d4d4d4); font-size: 11px; pointer-events: none; }
 .bango-selframe { fill: none; stroke: var(--bango-accent, #3794ff); stroke-width: 2; display: none; pointer-events: none; }
 .bango-selected .bango-selframe { display: block; }
+.bango-toggle { cursor: pointer; }
+.bango-toggle rect { fill: var(--bango-panel, #252526); stroke: var(--bango-line, #555); }
+.bango-toggle text { fill: var(--bango-fg, #d4d4d4); font-size: 10px; pointer-events: none; }
+.bango-toggle:hover rect { stroke: var(--bango-accent, #3794ff); }
+.bango-toggle.bango-closed rect { fill: var(--bango-accent, #3794ff); stroke: var(--bango-accent, #3794ff); }
+.bango-toggle.bango-closed text { fill: #fff; }
+.bango-found .bango-selframe { stroke: var(--bango-warn, #e5a50a); stroke-width: 2; fill: none; opacity: 1; }
+.bango-lod-mid .bango-clabel { display: none; }
+.bango-readonly .bango-cnode { cursor: default; }
+.bango-readonly .bango-handle { display: none; }
+.bango-minimap { position: absolute; right: 8px; bottom: 8px; width: 160px; height: 110px; background: var(--bango-panel, #252526); border: 1px solid var(--bango-line, #3c3c3c); border-radius: 4px; opacity: .92; cursor: pointer; }
+.bango-minimap-node { fill: var(--bango-muted, #8a94a6); opacity: .7; }
+.bango-minimap-found { fill: var(--bango-warn, #e5a50a); opacity: 1; }
+.bango-minimap-view { fill: var(--bango-accent, #3794ff); fill-opacity: .12; stroke: var(--bango-accent, #3794ff); stroke-width: 1; }
 .bango-handle { fill: var(--bango-accent, #3794ff); opacity: 0; cursor: crosshair; }
 .bango-cnode:hover .bango-handle, .bango-selected .bango-handle { opacity: .85; }
 .bango-rubber { stroke: var(--bango-accent, #3794ff); stroke-width: 2; stroke-dasharray: 4 3; pointer-events: none; }

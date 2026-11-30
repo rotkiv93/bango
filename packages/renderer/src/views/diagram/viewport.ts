@@ -13,11 +13,29 @@ export interface Box {
 export class Viewport {
   readonly el = svg('g');
   private view = { x: 0, y: 0, k: 1 };
+  /** called each time the camera moves or zooms */
+  onChange?: () => void;
 
   get scale() { return this.view.k; }
 
+  /** where the camera is: a point of the diagram is at `x + point * k` on the screen */
+  get state() { return { ...this.view }; }
+
   private apply() {
     this.el.setAttribute('transform', `translate(${this.view.x} ${this.view.y}) scale(${this.view.k})`);
+    this.onChange?.();
+  }
+
+  /** Move the picture by this many screen pixels. */
+  panBy(dx: number, dy: number) {
+    this.view = { ...this.view, x: this.view.x + dx, y: this.view.y + dy };
+    this.apply();
+  }
+
+  /** Put this point of the diagram in the middle of the view, at the current zoom or at `k`. */
+  centerOn(point: Point, width: number, height: number, k = this.view.k) {
+    this.view = { k, x: (width || 800) / 2 - point.x * k, y: (height || 600) / 2 - point.y * k };
+    this.apply();
   }
 
   /** Centre and scale to show every node. */
@@ -25,14 +43,27 @@ export class Viewport {
     this.fitBoxes([...positions.values()].map(p => ({ x: p.x, y: p.y, w: NODE_W, h: NODE_H })), width, height);
   }
 
-  /** Centre and scale to show every box (nodes of any size). */
-  fitBoxes(boxes: Box[], width: number, height: number) {
+  /**
+   * Centre and scale to show every box (nodes of any size). With `minScale`, a diagram that would need a smaller scale is shown at `minScale`
+   * instead (text that can be read), starting at `start` (the root, usually): the rest is a pan away.
+   */
+  fitBoxes(boxes: Box[], width: number, height: number, minScale = 0, start?: Box, anchor?: 'left' | 'top' | 'bottom') {
     if (!boxes.length) return;
     const minX = Math.min(...boxes.map(b => b.x)), maxX = Math.max(...boxes.map(b => b.x + b.w));
     const minY = Math.min(...boxes.map(b => b.y)), maxY = Math.max(...boxes.map(b => b.y + b.h));
     const w = width || 800, h = height || 600;
     const k = Math.min(w / (maxX - minX + 60), h / (maxY - minY + 60), 1.5);
-    this.view = { k, x: (w - (maxX - minX) * k) / 2 - minX * k, y: (h - (maxY - minY) * k) / 2 - minY * k };
+    if (k < minScale) {
+      const at = start ?? { x: minX, y: minY, w: 0, h: 0 };
+      const wide = anchor ? anchor === 'left' : maxX - minX >= maxY - minY;
+      const bottom = anchor === 'bottom';
+      // the start of a left-to-right tree is at the left, vertically in the middle of the view; of a top-down one, at the top
+      this.view = wide
+        ? { k: minScale, x: 30 - at.x * minScale, y: h / 2 - (at.y + at.h / 2) * minScale }
+        : { k: minScale, x: w / 2 - (at.x + at.w / 2) * minScale, y: bottom ? h - 30 - (at.y + at.h) * minScale : 30 - at.y * minScale };
+    } else {
+      this.view = { k, x: (w - (maxX - minX) * k) / 2 - minX * k, y: (h - (maxY - minY) * k) / 2 - minY * k };
+    }
     this.apply();
   }
 

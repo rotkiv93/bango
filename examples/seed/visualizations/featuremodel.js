@@ -10,8 +10,22 @@
 
 const KIND_COLOR = { mandatory: '#3b82f6', optional: '#64748b', alternative: '#f59e0b', or: '#10b981', cardinality: '#a855f7' };
 const KIND_MARK = { alternative: 'xor', or: 'or' };
+// the look of a feature model as FeatureIDE (and the UVL site) draw it: pale blue boxes, a filled dot on a mandatory feature and a hollow one on an
+// optional feature, a hollow arc across an alternative group, a filled one across an or group, a label on a cardinality arc
+const BOX_FILL = '#ccccff';
+const BOX_FILL_ABSTRACT = '#ebebff';
+const BOX_STROKE = '#9a9acd';
+const BOX_TEXT = '#1a1a2e';
+// the colour of the text of the page: light on a dark theme, dark on a light one
+const LINE = 'currentColor';
+const ORIENTATIONS = [['down', 'Top to bottom'], ['right', 'Left to right'], ['up', 'Bottom to top']];
+const ORIENTATION_KEY = 'bango.featureDiagram.orientation';
 const CHAR = 7;
 const HEIGHT = 30;
+/** a name longer than this is cut in the diagram (the whole name is its tooltip) */
+const MAX_LABEL = 28;
+/** the levels below this one start collapsed, so a big model opens readable: open a branch with its +N */
+const OPEN_DEPTH = 2;
 
 /** a name that no feature has yet: Feature, Feature2, Feature3, ... */
 const freshName = (taken, base) => {
@@ -626,7 +640,9 @@ const textView = (id, label, description, format, { language, rules, extension, 
     let shown = '';
     let tree;
 
+    // what is wrong with the text, under it: a line that is wrong is a link to it
     const status = h('div', { style: 'font-size:12px;min-height:18px' });
+    const problemLine = {};
     const host = h('div', { style: 'flex:1;min-height:0;position:relative' });
     const button = (text, title, onclick) => h('button', { title, onclick }, text);
     const file = h('input', { type: 'file', accept: `.${extension},${mime}`, style: 'display:none', onchange: async e => {
@@ -634,28 +650,44 @@ const textView = (id, label, description, format, { language, rules, extension, 
       e.target.value = '';
       if (picked) await apply(await picked.text(), true);
     } });
+    // one menu for what is done now and then; what is done all the time (finding a feature) is a button, and the rest are keys of the editor
+    const item = (text, title, onclick, keys) => h('button', {
+      title, type: 'button', style: 'display:flex;justify-content:space-between;gap:16px;text-align:left;width:100%',
+      onclick: () => { menu.open = false; onclick(); }
+    }, h('span', {}, text), keys ? h('span', { style: 'opacity:.55' }, keys) : '');
+    const menu = h('details', { style: 'position:relative' },
+      h('summary', { title: `Copy, download or load the ${label}${intelligence ? ', tidy it, rename a feature' : ''}`, style: 'cursor:pointer;padding:2px 8px;border:1px solid var(--bango-line,#555);border-radius:3px;list-style:none' }, 'Actions ▾'),
+      h('div', { style: 'position:absolute;right:0;top:calc(100% + 4px);z-index:20;display:flex;flex-direction:column;gap:2px;min-width:230px;padding:4px;background:var(--bango-panel,#252526);border:1px solid var(--bango-line,#3c3c3c);border-radius:4px;box-shadow:0 4px 14px rgba(0,0,0,.35)' },
+        item('Copy', `Copy the ${label} to the clipboard`, async () => { await navigator.clipboard?.writeText(editor.getValue()); say('Copied', 'ok'); }),
+        item('Download', `Save it as a .${extension} file`, () => {
+          const link = h('a', { href: URL.createObjectURL(new Blob([editor.getValue()], { type: mime })), download: `${tree?.name ?? 'featuremodel'}.${extension}` });
+          link.click();
+          URL.revokeObjectURL(link.href);
+        }),
+        item('Load…', `Replace the feature model with the one in a .${extension} file`, () => file.click()),
+        ...(intelligence ? [
+          item('Format', 'Tidy the indentation', () => editor.run('format'), 'Shift+Alt+F'),
+          item('Rename feature', 'Rename the feature under the cursor everywhere', () => editor.run('rename'), 'F2'),
+          item('Find references', 'Where the feature under the cursor is used', () => editor.run('references'), 'Shift+F12'),
+          item('Find in text', 'Find in the text', () => editor.run('find'), 'Ctrl/Cmd+F')
+        ] : [])
+      )
+    );
     const tools = h('div', { style: 'display:flex;gap:6px;align-items:center;font-size:12px' },
-      h('span', { style: 'opacity:.7;flex:1' }, `The feature model as ${label}. Changes are applied as you type, when the text is valid.`),
-      button('Copy', `Copy the ${label} to the clipboard`, async () => { await navigator.clipboard?.writeText(editor.getValue()); say('Copied', 'ok'); }),
-      button('Download', `Save it as a .${extension} file`, () => {
-        const link = h('a', { href: URL.createObjectURL(new Blob([editor.getValue()], { type: mime })), download: `${tree?.name ?? 'featuremodel'}.${extension}` });
-        link.click();
-        URL.revokeObjectURL(link.href);
-      }),
-      ...(intelligence ? [
-        button('Outline', 'Go to a feature of the tree (Ctrl/Cmd+Shift+O)', () => editor.run('outline')),
-        button('Find', 'Find in the text (Ctrl/Cmd+F)', () => editor.run('find')),
-        button('Rename', 'Rename the feature under the cursor everywhere (F2)', () => editor.run('rename')),
-        button('References', 'Where the feature under the cursor is used (Shift+F12)', () => editor.run('references')),
-        button('Format', 'Tidy the indentation (Shift+Alt+F)', () => editor.run('format'))
-      ] : []),
-      button('Load…', `Replace the feature model with the one in a .${extension} file`, () => file.click()),
+      h('span', { style: 'opacity:.7;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis', title: `The feature model as ${label}. Changes are applied as you type, when the text is valid.` }, `The feature model as ${label}`),
+      ...(intelligence ? [button('Outline', 'Go to a feature of the tree (Ctrl/Cmd+Shift+O)', () => editor.run('outline'))] : []),
+      menu,
       file
     );
     const root = h('div', { style: 'display:flex;flex-direction:column;height:100%;box-sizing:border-box;padding:8px;gap:6px' }, tools, host, status);
-    const say = (text, tone) => {
-      status.textContent = text;
+    const say = (text, tone, line) => {
+      status.replaceChildren();
       status.style.color = tone === 'err' ? '#dc2626' : tone === 'ok' ? '#16a34a' : '';
+      if (line && tone === 'err') {
+        status.append(h('button', { type: 'button', title: `Go to line ${line}`, style: 'all:unset;cursor:pointer;text-decoration:underline;margin-right:8px', onclick: () => editor.reveal({ line, column: 1, endColumn: 1 }) }, `Line ${line}`));
+        status.append(text.replace(/^line \d+: /, ''));
+      } else status.append(text);
+      problemLine.value = line;
     };
 
     const editor = kit.codeEditor(host, { language, rules, intelligence, indentAfter, onChange: value => apply(value, false), debounceMs: 500 });
@@ -689,7 +721,7 @@ const textView = (id, label, description, format, { language, rules, extension, 
       try { parsed = format.parse(value); text = format.print(parsed); } catch (e) {
         const line = Number(/^line (\d+):/.exec(e.message)?.[1] ?? 1);
         editor.setProblems([{ message: e.message.replace(/^line \d+: /, ''), line }]);
-        say(e.message, 'err');
+        say(e.message, 'err', line);
         return;
       }
       editor.setProblems([]);
@@ -736,7 +768,8 @@ const visualizations = [
         if (text) messageTimer = setTimeout(() => say(''), 6000);
       };
       const edits = kit.editor(ctx.engine, ctx.metamodel, say);
-      const list = h('ol', { class: 'bango-constraints', style: 'margin:6px 12px;font-family:ui-monospace,monospace;font-size:12px' });
+      // the constraints between features: a list that opens, in a corner, not a block under the diagram
+      const list = h('details', { class: 'bango-constraints', style: 'position:absolute;left:8px;bottom:8px;max-width:45%;max-height:40%;overflow:auto;background:var(--bango-panel,#252526);border:1px solid var(--bango-line,#3c3c3c);border-radius:4px;padding:4px 8px;font-family:ui-monospace,monospace;font-size:12px' });
       const button = (label, title, onclick) => h('button', { title, onclick }, label);
 
       const byId = id => features.find(f => f.id === id);
@@ -757,8 +790,48 @@ const visualizations = [
           if (!picked.group) return say('The root feature cannot be removed.');
           if (await edits.remove(picked.path)) ctx.inspect(null);
         },
-        onMove: positions => ctx.layout.set(positions)
+        onMove: positions => ctx.layout.set(positions),
+        readOnly: ctx.readOnly,
+        edgeStyle: 'feature',
+        decorate: view => arcs(view)
       });
+      let orientation = 'down';
+      try { const kept = localStorage.getItem(ORIENTATION_KEY); if (ORIENTATIONS.some(([id]) => id === kept)) orientation = kept; } catch { /* no storage: the default */ }
+      /** a tree, as a feature model is drawn: parents over (or before, or under) their children, branches deeper than OPEN_DEPTH closed */
+      const arrangement = () => ({ direction: orientation, tree: true, initialDepth: OPEN_DEPTH, hierarchy: features.filter(f => f.parent).map(f => [f.parent.id, f.id]) });
+
+      /** the arc across the lines to the features of an alternative (hollow) or an or group (filled), and the bounds of a cardinality group */
+      function arcs(view) {
+        const out = [];
+        const facing = (box, toward) => (view.direction === 'right'
+          ? (toward ? { x: box.x, y: box.y + box.h / 2 } : { x: box.x + box.w, y: box.y + box.h / 2 })
+          : view.direction === 'up'
+            ? (toward ? { x: box.x + box.w / 2, y: box.y + box.h } : { x: box.x + box.w / 2, y: box.y })
+            : (toward ? { x: box.x + box.w / 2, y: box.y } : { x: box.x + box.w / 2, y: box.y + box.h }));
+        for (const f of features) {
+          const box = view.box(f.id);
+          if (!box) continue;
+          const from = facing(box, false);
+          for (const g of f.groups) {
+            if (g.kind === 'mandatory' || g.kind === 'optional') continue;
+            const kids = g.children.map(c => view.box(c.id)).filter(Boolean);
+            if (kids.length < 2) continue;
+            const angles = kids.map(k => { const p = facing(k, true); return Math.atan2(p.y - from.y, p.x - from.x); });
+            const a = Math.min(...angles), b = Math.max(...angles);
+            const r = HEIGHT * 0.9;
+            const at = angle => `${from.x + r * Math.cos(angle)},${from.y + r * Math.sin(angle)}`;
+            const arc = `A${r},${r} 0 0 1 ${at(b)}`;
+            out.push(svg('path', g.kind === 'or'
+              ? { d: `M${from.x},${from.y} L${at(a)} ${arc} Z`, style: `fill:${LINE};stroke:${LINE};stroke-width:1.5` }
+              : { d: `M${at(a)} ${arc}`, style: `fill:none;stroke:${LINE};stroke-width:1.5` }));
+            if (g.kind === 'cardinality') {
+              const mid = (a + b) / 2;
+              out.push(svg('text', { x: from.x + (r + 4) * Math.cos(mid), y: from.y + (r + 12) * Math.sin(mid), 'text-anchor': 'middle', 'font-size': 11, style: 'fill:var(--bango-fg,#d4d4d4)' }, g.mark));
+            }
+          }
+        }
+        return out;
+      }
 
       /** a feature under the selected one, in its group of `kind` (made if it has none) */
       async function addChild(kind) {
@@ -776,16 +849,18 @@ const visualizations = [
       /** every feature with where it is in the instance, parents first */
       function read(ast) {
         const out = [];
-        const visit = (node, path, parent, group, mark) => {
-          const entry = { node, id: node.name, name: node.name, path, parent, group, mark, abstract: !!node.props.abstract, groups: [] };
+        const visit = (node, path, parent, group, mark, first) => {
+          const entry = { node, id: node.name, name: node.name, path, parent, group, mark, first, abstract: !!node.props.abstract, groups: [] };
           out.push(entry);
           many(node.children.groups).forEach((g, gi) => {
             const groupPath = [...path, { feature: 'groups', index: gi }];
             const kind = g.props.kind ?? 'cardinality';
             const mark = g.props.kind ? KIND_MARK[g.props.kind] : cardinalityText(g);
-            entry.groups.push({ kind, path: groupPath });
-            many(g.children.features).forEach((child, ci) => visit(child, [...groupPath, { feature: 'features', index: ci }], entry, kind, mark));
+            const info = { kind, path: groupPath, mark, children: [] };
+            entry.groups.push(info);
+            many(g.children.features).forEach((child, ci) => info.children.push(visit(child, [...groupPath, { feature: 'features', index: ci }], entry, kind, mark, ci === 0)));
           });
+          return entry;
         };
         const root = many(ast?.children.root)[0];
         if (root) visit(root, [{ feature: 'root' }], undefined, undefined);
@@ -793,14 +868,15 @@ const visualizations = [
       }
 
       function nodeOf(f) {
-        const label = f.name.replace(/^"|"$/g, '');
+        const full = f.name.replace(/^"|"$/g, '');
+        const label = full.length > MAX_LABEL ? `${full.slice(0, MAX_LABEL - 1)}…` : full;
         const width = Math.max(90, label.length * CHAR + 24);
-        const color = f.group ? KIND_COLOR[f.group] : '#8b5cf6';
         const el = svg('g', {},
-          svg('rect', { width, height: HEIGHT, rx: 5, style: `fill:var(--bango-panel,#252526);stroke:${color};stroke-width:1.5${f.abstract ? ';stroke-dasharray:4 2' : ''}` }),
-          svg('text', { x: width / 2, y: 19, 'text-anchor': 'middle', 'font-size': 12, ...(f.abstract ? { 'font-style': 'italic' } : {}) }, label)
+          svg('rect', { width, height: HEIGHT, style: `fill:${f.abstract ? BOX_FILL_ABSTRACT : BOX_FILL};stroke:${BOX_STROKE};stroke-width:1.5` }),
+          svg('text', { x: width / 2, y: 19, 'text-anchor': 'middle', 'font-size': 12, style: `fill:${BOX_TEXT}`, ...(f.abstract ? { 'font-style': 'italic' } : {}) }, label),
+          svg('title', {}, full)
         );
-        return { id: f.id, el, width, height: HEIGHT };
+        return { id: f.id, el, width, height: HEIGHT, label: full };
       }
 
       function edgesOf() {
@@ -808,9 +884,9 @@ const visualizations = [
           id: `${f.parent.id}>${f.id}`,
           from: f.parent.id,
           to: f.id,
-          color: KIND_COLOR[f.group],
-          dashed: f.group === 'optional' || f.group === 'or',
-          label: f.mark
+          color: LINE,
+          // a mandatory feature has a filled dot where its line meets it, an optional one a hollow dot; the groups have their arc at the parent
+          end: f.group === 'mandatory' ? 'dot' : f.group === 'optional' ? 'circle' : 'none'
         }));
       }
 
@@ -818,7 +894,7 @@ const visualizations = [
         const sizes = features.map(nodeOf);
         const saved = ctx.layout.get();
         const current = new Set(features.map(f => f.id));
-        canvas.render(sizes, edgesOf(), saved, { direction: 'down', hierarchy: features.filter(f => f.parent).map(f => [f.parent.id, f.id]) });
+        canvas.render(sizes, edgesOf(), saved, arrangement());
         if (selectWhenDrawn && current.has(selectWhenDrawn)) {
           canvas.select(selectWhenDrawn);
           selectWhenDrawn = undefined;
@@ -826,17 +902,35 @@ const visualizations = [
           const same = features.find(f => JSON.stringify(f.path) === inspected);
           if (same && canvas.selected !== same.id) canvas.select(same.id);
         }
-        list.replaceChildren(...constraints.map(c => h('li', {}, c)));
+        const items = constraints.map(c => h('li', {}, c));
+        list.replaceChildren(h('summary', { style: 'cursor:pointer;opacity:.85' }, `Constraints (${items.length})`), h('ol', { style: 'margin:4px 0 0;padding-left:20px' }, ...items));
+        list.style.display = items.length ? '' : 'none';
       }
 
-      canvas.toolbar.append(
+      const orientationSelect = h('select', { title: 'How the tree is laid out', 'aria-label': 'Orientation', onchange: e => {
+        orientation = e.target.value;
+        try { localStorage.setItem(ORIENTATION_KEY, orientation); } catch { /* the choice lasts until the page is closed */ }
+        draw();
+        canvas.autoLayout();
+      } }, ...ORIENTATIONS.map(([id, text]) => h('option', { value: id, selected: id === orientation }, text)));
+      // what edits is not offered when the model is read-only (it comes from modules, say)
+      const editing = h('span', { style: 'display:contents' },
         button('+ Mandatory', 'Add a mandatory feature under the selected one', () => void addChild('mandatory')),
         button('+ Optional', 'Add an optional feature under the selected one', () => void addChild('optional')),
         button('+ Alternative', 'Add a feature to the alternative (choose exactly one) of the selected one', () => void addChild('alternative')),
         button('+ Or', 'Add a feature to the or group (choose at least one) of the selected one', () => void addChild('or')),
         // a cardinality group is made in the form (its bounds are written there); the diagram shows it as [m..n]
-        h('span', { class: 'bango-spacer' }),
-        button('Auto layout', 'Place the nodes again', () => canvas.autoLayout({ direction: 'down', hierarchy: features.filter(f => f.parent).map(f => [f.parent.id, f.id]) })),
+        h('span', { class: 'bango-spacer' })
+      );
+      const showEditing = readOnly => { editing.style.display = readOnly ? 'none' : 'contents'; };
+      showEditing(ctx.readOnly);
+      canvas.toolbar.append(
+        editing,
+        canvas.searchBox('Find a feature'),
+        orientationSelect,
+        button('Expand all', 'Show every feature', () => canvas.expandAll()),
+        button('Collapse', 'Show only the root and its first level', () => canvas.collapseAll()),
+        button('Auto layout', 'Place the nodes again', () => canvas.autoLayout()),
         button('Fit', 'Show everything', () => canvas.fit()),
         button('−', 'Zoom out', () => canvas.zoom(1 / 1.25)),
         button('+', 'Zoom in', () => canvas.zoom(1.25))
@@ -857,6 +951,20 @@ const visualizations = [
 
         reveal(range) {
           ctx.reveal(ctx.metamodel, range);
+        },
+
+        deselect() {
+          canvas.select(null);
+        },
+
+        setReadOnly(readOnly) {
+          canvas.setReadOnly(readOnly);
+          showEditing(readOnly);
+        },
+
+        /** show a feature by name (an analysis result, say): open the way to it, select it, centre it */
+        focus(name) {
+          canvas.reveal(name);
         },
 
         dispose() {

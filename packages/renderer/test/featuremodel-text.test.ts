@@ -225,6 +225,72 @@ describe('the feature diagram', () => {
     await vi.waitFor(() => expect(el.querySelectorAll('.bango-cnode').length).toBe(11));
     expect(el.textContent).not.toMatch(/failed/);
     expect([...el.querySelectorAll('.bango-constraints li')].map(li => li.textContent)).toEqual(['Gps => Oled', 'Front => Camera', '!(Nfc & Lcd)']);
+    expect(el.querySelector('.bango-constraints summary')!.textContent).toBe('Constraints (3)');
+  });
+
+  it('draws a feature model as FeatureIDE does: top to bottom, dots on the features, an arc across each group', async () => {
+    const { el } = await configuring('viz:feature-diagram');
+    await vi.waitFor(() => expect(el.querySelectorAll('.bango-cnode').length).toBe(11));
+    const at = (id: string) => /translate\(([-\d.]+) ([-\d.]+)\)/.exec(el.querySelector(`.bango-cnode[data-id="${id}"]`)!.getAttribute('transform')!)!.slice(1).map(Number);
+    expect(at('Screen')[1]).toBeGreaterThan(at('Phones')[1]);
+    expect(at('Lcd')[1]).toBeGreaterThan(at('Screen')[1]);
+    // straight lines, no elbows
+    expect([...el.querySelectorAll('.bango-cedge')].every(e => /^M[-\d.]+,[-\d.]+ L[-\d.]+,[-\d.]+$/.test(e.getAttribute('d')!))).toBe(true);
+    // Screen and Battery are mandatory (filled dot), Camera, Gps and Extras optional (hollow); the members of a group have neither
+    const ends = [...el.querySelectorAll('.bango-cedge')].map(e => e.getAttribute('marker-end') ?? '');
+    expect(ends.filter(m => m.includes('-dot-'))).toHaveLength(2);
+    expect(ends.filter(m => m.includes('-circle-'))).toHaveLength(4);
+    // alternative (Lcd/Oled): a hollow arc; or (Front/Rear): a filled one
+    const arcs = [...el.querySelectorAll('.bango-canvas > svg path')].filter(p => /A\d/.test(p.getAttribute('d') ?? ''));
+    expect(arcs.filter(p => /fill:none/.test(p.getAttribute('style') ?? ''))).toHaveLength(1);
+    expect(arcs.filter(p => /fill:currentColor/.test(p.getAttribute('style') ?? ''))).toHaveLength(1);
+  });
+
+  it('can be turned left to right or bottom to top, and the choice is kept', async () => {
+    const { el } = await configuring('viz:feature-diagram');
+    await vi.waitFor(() => expect(el.querySelectorAll('.bango-cnode').length).toBe(11));
+    const at = (id: string) => /translate\(([-\d.]+) ([-\d.]+)\)/.exec(el.querySelector(`.bango-cnode[data-id="${id}"]`)!.getAttribute('transform')!)!.slice(1).map(Number);
+    const select = el.querySelector<HTMLSelectElement>('.bango-ctoolbar select[aria-label="Orientation"]')!;
+    select.value = 'right';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(at('Screen')[0]).toBeGreaterThan(at('Phones')[0]);
+    select.value = 'up';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(at('Screen')[1]).toBeLessThan(at('Phones')[1]);
+    expect(localStorage.getItem('bango.featureDiagram.orientation')).toBe('up');
+    localStorage.removeItem('bango.featureDiagram.orientation');
+  });
+
+  it('hides what edits when the host says the model is read-only, and shows it again', async () => {
+    const opened = await openProject('phones');
+    await opened.bango.setContributed([]);
+    await opened.bango.setInstances({ featuremodel: opened.seed.projects.phones.instances.featuremodel });
+    const visualizations = new VisualizationStore();
+    visualizations.load(opened.seed.visualizations);
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const r = new ModelRenderer(opened.bango, { visualizations, readOnly: true });
+    mounted.push(r);
+    await r.mount(el, 'featuremodel', 'viz:feature-diagram');
+    await vi.waitFor(() => expect(el.querySelectorAll('.bango-cnode').length).toBe(11));
+    const editing = () => [...el.querySelectorAll<HTMLElement>('.bango-ctoolbar button')].find(b => b.textContent === '+ Optional')!.parentElement!;
+    expect(editing().style.display).toBe('none');
+    expect(el.querySelector('.bango-canvas')!.classList.contains('bango-readonly')).toBe(true);
+    // selecting a feature does not open the panel that edits it
+    (el.querySelector('.bango-cnode') as SVGElement).dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    expect((el.querySelector('.bango-inspector') as HTMLElement).style.display).toBe('none');
+    r.setReadOnly(false);
+    expect(editing().style.display).toBe('contents');
+    expect(el.querySelector('.bango-canvas')!.classList.contains('bango-readonly')).toBe(false);
+  });
+
+  it('shows a feature by name when asked (an analysis result)', async () => {
+    const { el } = await configuring('viz:feature-diagram');
+    await vi.waitFor(() => expect(el.querySelectorAll('.bango-cnode').length).toBe(11));
+    const input = el.querySelector<HTMLInputElement>('.bango-ctoolbar input[type="search"]')!;
+    input.value = 'oled';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(el.querySelector('.bango-cnode[data-id="Oled"]')!.classList.contains('bango-found')).toBe(true);
   });
 });
 

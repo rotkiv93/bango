@@ -56,6 +56,7 @@ export class MetamodelStudio implements PanelHost {
   private statusEl!: HTMLElement;
   private root?: HTMLElement;
   private active: Tab = 'grammar';
+  private choice: { tabs?: Tab[]; tabLabels?: Partial<Record<Tab, string>>; defaultTab?: Tab };
   private problemsOpen = true;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private refreshSeq = 0;
@@ -65,6 +66,7 @@ export class MetamodelStudio implements PanelHost {
 
   constructor(input: StudioInput) {
     this.input = input;
+    this.choice = { tabs: input.tabs, tabLabels: input.tabLabels, defaultTab: input.defaultTab };
     this.current = { ...input.files };
     this.baseline = { ...input.files };
     this.visualizations = new input.renderer.VisualizationStore();
@@ -122,8 +124,20 @@ export class MetamodelStudio implements PanelHost {
     this.root = h('div', { class: 'bs' }, h('div', { class: 'bs-bar' }, this.tabs, h('span', { class: 'bs-spacer' }), this.statusEl), this.body, this.problemsEl);
     el.appendChild(this.root);
     this.paint();
-    this.show(this.active);
+    const first = this.visibleTabs();
+    this.show(this.choice.defaultTab && first.includes(this.choice.defaultTab) ? this.choice.defaultTab : first[0] ?? 'grammar');
   }
+
+  /** Which tabs are shown, in what order, and what they are called; takes effect at once. */
+  configure(choice: { tabs?: Tab[] | undefined; tabLabels?: Partial<Record<Tab, string>> | undefined; defaultTab?: Tab | undefined }): void {
+    this.choice = { tabs: choice.tabs, tabLabels: choice.tabLabels, defaultTab: choice.defaultTab };
+    // the buttons are rebuilt (their order or names may have changed)
+    this.tabButtons.clear();
+    this.paint();
+  }
+
+  /** The tabs that apply to this metamodel and are asked for, in order. */
+  tabsShown(): Tab[] { return this.visibleTabs(); }
 
   dispose(): void {
     this.disposed = true;
@@ -274,7 +288,12 @@ export class MetamodelStudio implements PanelHost {
 
   // ------------------------------------------------------------------ chrome
 
-  private visibleTabs(): Tab[] {
+  /** Every tab that applies to this metamodel, with its own name (before the host chose which to show). To offer them for choosing. */
+  availableTabs(): { id: Tab; label: string; title: string }[] {
+    return this.applicableTabs().map(id => ({ id, ...TAB_LABELS[id] }));
+  }
+
+  private applicableTabs(): Tab[] {
     const info = this.info();
     const tabs: Tab[] = ['grammar'];
     if (!info || info.extension) tabs.push('constraints', 'scope', 'spec', 'import', 'visualizations', 'tests', 'composed', 'ast', 'preview');
@@ -282,16 +301,23 @@ export class MetamodelStudio implements PanelHost {
     return tabs;
   }
 
+  private visibleTabs(): Tab[] {
+    const tabs = this.applicableTabs();
+    const asked = this.choice.tabs?.filter(t => tabs.includes(t));
+    return asked?.length ? [...new Set(asked)] : tabs;
+  }
+
   private paint(): void {
     if (!this.root) return;
     const tabs = this.visibleTabs();
-    if (!tabs.includes(this.active)) this.show('grammar');
-    const same = tabs.length === this.tabButtons.size && tabs.every(t => this.tabButtons.has(t));
+    if (!tabs.includes(this.active)) this.show(this.choice.defaultTab && tabs.includes(this.choice.defaultTab) ? this.choice.defaultTab : tabs[0]);
+    const same = tabs.length === this.tabButtons.size && tabs.every((t, i) => this.tabButtons.has(t) && [...this.tabButtons.keys()][i] === t);
     if (!same) {
       clear(this.tabs);
       this.tabButtons.clear();
       for (const tab of tabs) {
-        const { label, title } = TAB_LABELS[tab];
+        const { title } = TAB_LABELS[tab];
+        const label = this.choice.tabLabels?.[tab] || TAB_LABELS[tab].label;
         const button = h('button', { type: 'button', class: 'bs-tab', role: 'tab', title, 'aria-selected': tab === this.active, onclick: () => this.show(tab) }, label);
         this.tabButtons.set(tab, button);
         this.tabs.appendChild(button);
@@ -309,7 +335,7 @@ export class MetamodelStudio implements PanelHost {
   /** Mark the tabs whose file has content, and count the tests. */
   private paintTabs(): void {
     for (const [tab, button] of this.tabButtons) {
-      const base = TAB_LABELS[tab].label;
+      const base = this.choice.tabLabels?.[tab] || TAB_LABELS[tab].label;
       let label = base;
       if (tab === 'tests') {
         const n = this.caseCount();
@@ -344,6 +370,8 @@ export class MetamodelStudio implements PanelHost {
   }
 
   private reveal(p: Problem): void {
+    // the grammar is where problems are; without its tab there is nothing to show them in
+    if (!this.visibleTabs().includes('grammar')) return;
     this.show('grammar');
     this.panels.get('grammar')?.panel.reveal?.({ startLine: p.startLine, startColumn: p.startColumn, endLine: p.endLine, endColumn: p.endColumn });
   }

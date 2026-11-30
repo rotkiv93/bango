@@ -48,6 +48,28 @@ export function edgeElements(e: GraphEdge, prefix: string): { path: SVGPathEleme
   return { path, label };
 }
 
+/** The line an edge takes through the points a layout routed it by, with rounded corners, and where its label goes (the middle of its longest run). */
+export function routeGeometry(points: Point[], radius = 8): { d: string; labelX: number; labelY: number } {
+  let d = `M${points[0].x},${points[0].y}`;
+  for (let i = 1; i < points.length - 1; i++) {
+    const prev = points[i - 1], at = points[i], next = points[i + 1];
+    const toPrev = Math.hypot(prev.x - at.x, prev.y - at.y), toNext = Math.hypot(next.x - at.x, next.y - at.y);
+    const r = Math.min(radius, toPrev / 2, toNext / 2);
+    if (r <= 0) { d += ` L${at.x},${at.y}`; continue; }
+    const a = { x: at.x + ((prev.x - at.x) / toPrev) * r, y: at.y + ((prev.y - at.y) / toPrev) * r };
+    const b = { x: at.x + ((next.x - at.x) / toNext) * r, y: at.y + ((next.y - at.y) / toNext) * r };
+    d += ` L${a.x},${a.y} Q${at.x},${at.y} ${b.x},${b.y}`;
+  }
+  const last = points[points.length - 1];
+  d += ` L${last.x},${last.y}`;
+  let best = { from: points[0], to: points[Math.min(1, points.length - 1)], length: -1 };
+  for (let i = 1; i < points.length; i++) {
+    const length = Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+    if (length > best.length) best = { from: points[i - 1], to: points[i], length };
+  }
+  return { d, labelX: (best.from.x + best.to.x) / 2, labelY: (best.from.y + best.to.y) / 2 - 4 };
+}
+
 /** The curve between two boxes, anchored on their facing sides, and where its label goes. */
 export function edgeGeometry(a: Point, b: Point): { d: string; labelX: number; labelY: number } {
   let x1: number, y1: number, x2: number, y2: number, d: string;

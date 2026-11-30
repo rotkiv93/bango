@@ -311,6 +311,38 @@ describe('diagram view', () => {
     expect(labels(el, '.bango-dnode title')).toContain('datamodel: Entity newEntity');
   });
 
+  it('draws the lines ELK routes (orthogonal, with rounded corners), and a node that was moved takes a curve', async () => {
+    registerRenderer('diagram-elk', ctx => new DiagramRenderer(ctx));
+    const { el } = await show('city', 'datamodel', 'diagram-elk');
+    await vi.waitFor(() => expect(el.querySelectorAll('.bango-dedge').length).toBeGreaterThan(5));
+    const ds = () => [...el.querySelectorAll('.bango-dedge')].map(e => e.getAttribute('d') ?? '');
+    // routed: straight runs joined by rounded corners, never the cubic curve of the fallback
+    expect(ds().every(d => /^M[-\d.]+,[-\d.]+ L/.test(d))).toBe(true);
+    expect(ds().some(d => d.includes('C'))).toBe(false);
+    const node = el.querySelector('.bango-dnode') as SVGGElement;
+    const fire = (type: string, x: number) => node.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: 0, bubbles: true }));
+    fire('pointerdown', 0); fire('pointermove', 80); fire('pointerup', 80);
+    // the edges of the moved node leave the layout's lines for curves between the boxes; the others keep theirs
+    expect(ds().some(d => d.includes('C'))).toBe(true);
+    expect(ds().some(d => !d.includes('C'))).toBe(true);
+  });
+
+  it('keeps its elements when an edit changes no node or edge, and keeps what was moved when one is added', async () => {
+    registerRenderer('diagram-flat', ctx => new DiagramRenderer(ctx, { layout: layeredLayout }));
+    const { el, bango } = await show('city', 'datamodel', 'diagram-flat');
+    const node = el.querySelector('.bango-dnode') as SVGGElement;
+    const where = () => node.getAttribute('transform');
+    const fire = (type: string, x: number) => node.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: 0, bubbles: true }));
+    fire('pointerdown', 0); fire('pointermove', 90); fire('pointerup', 90);
+    const moved = where();
+    await bango.applyEdit('datamodel', { kind: 'add', path: [], feature: 'entities', type: 'Entity' });
+    await vi.waitFor(() => expect(el.querySelectorAll('.bango-dnode').length).toBeGreaterThan(0));
+    await new Promise(r => setTimeout(r, 50));
+    // the node that was moved is where it was left, in the drawing made after the edit
+    const same = [...el.querySelectorAll('.bango-dnode')].some(n => n.getAttribute('transform') === moved);
+    expect(same).toBe(true);
+  });
+
   it('clicking a node asks to show its source, dragging does not', async () => {
     registerRenderer('diagram-flat', ctx => new DiagramRenderer(ctx, { layout: layeredLayout }));
     const calls: string[] = [];

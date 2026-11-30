@@ -1,9 +1,9 @@
 import type { InstanceAst, InstanceState } from '@bango/core';
 import { clear, h, svg } from '../../dom/dom.js';
 import type { InstanceRenderer, RenderContext } from '../../host/types.js';
-import { edgeElements, edgeGeometry, legend, markerDefs, nodeElement } from './draw.js';
+import { edgeElements, edgeGeometry, legend, markerDefs, nodeElement, routeGeometry } from './draw.js';
 import { buildGraph, type Graph, type GraphNode } from './graph.js';
-import { elkLayout, type LayoutFn, type Positions } from './layout.js';
+import { elkLayout, type LayoutFn, type LayoutResult, type Point, type Positions } from './layout.js';
 import { Viewport } from './viewport.js';
 
 let counter = 0;
@@ -25,6 +25,13 @@ export class DiagramRenderer implements InstanceRenderer {
   private edgeLayer = svg('g');
   private nodeLayer = svg('g');
   private positions: Positions = new Map();
+  // where the layout put each node and the lines it routed (an edge keeps its routed line while both of its nodes are where the layout left them)
+  private laidOut: Positions = new Map();
+  private routes = new Map<string, Point[]>();
+  // nodes the person moved: a new layout leaves them where they put them
+  private pinned = new Map<string, Point>();
+  // what the drawing is of: the same nodes and edges need no new layout and no new elements
+  private shape = '';
   private graph: Graph = { nodes: [], edges: [] };
   private fitted = false;
   private seq = 0;
@@ -49,10 +56,24 @@ export class DiagramRenderer implements InstanceRenderer {
     const seq = ++this.seq;
     const instances: InstanceAst[] = (await this.ctx.engine.getInstances()).filter(i => i.ast).map(i => ({ metamodel: i.metamodel, ast: i.ast! }));
     const graph = buildGraph(instances);
-    const positions = graph.nodes.length ? await (this.options.layout ?? elkLayout)(graph) : new Map();
+    const shape = `${graph.nodes.map(n => n.id).join('\u0000')}\u0001${graph.edges.map(e => `${e.id}:${e.source}>${e.target}`).join('\u0000')}`;
+    if (shape === this.shape && this.fitted) {
+      // an edit that changed no node or edge (a value, say): what is drawn stays, and the nodes learn their new place in the source
+      this.graph = graph;
+      return;
+    }
+    const laid = graph.nodes.length ? await (this.options.layout ?? elkLayout)(graph) : { positions: new Map<string, Point>() };
     if (seq !== this.seq) return;
+    const result: LayoutResult = laid instanceof Map ? { positions: laid } : laid;
     this.graph = graph;
-    this.positions = positions;
+    this.shape = shape;
+    this.laidOut = new Map(result.positions);
+    this.routes = result.routes ?? new Map();
+    this.positions = new Map(result.positions);
+    for (const [id, p] of this.pinned) {
+      if (this.positions.has(id)) this.positions.set(id, p);
+      else this.pinned.delete(id);
+    }
     this.render();
     if (!this.fitted && graph.nodes.length) { this.fit(); this.fitted = true; }
   }
@@ -105,7 +126,10 @@ export class DiagramRenderer implements InstanceRenderer {
       const b = this.positions.get(e.target);
       const els = this.edgeEls.get(e.id);
       if (!a || !b || !els) continue;
-      const { d, labelX, labelY } = edgeGeometry(a, b);
+      const route = this.routes.get(e.id);
+      const stayed = (id: string) => { const p = this.positions.get(id), q = this.laidOut.get(id); return !!p && !!q && p.x === q.x && p.y === q.y; };
+      // the routed line while both ends are where the layout left them, the curve between the boxes once one was moved
+      const { d, labelX, labelY } = route && route.length > 1 && stayed(e.source) && stayed(e.target) ? routeGeometry(route) : edgeGeometry(a, b);
       els.path.setAttribute('d', d);
       els.label?.setAttribute('x', String(labelX));
       els.label?.setAttribute('y', String(labelY));
@@ -132,6 +156,7 @@ export class DiagramRenderer implements InstanceRenderer {
     g.addEventListener('pointerup', () => {
       // a click, not a drag: show the source
       if (drag && !drag.moved && n.range) this.ctx.reveal(n.metamodel, n.range);
+      if (drag?.moved) { const p = this.positions.get(n.id); if (p) this.pinned.set(n.id, p); }
       drag = undefined;
     });
   }

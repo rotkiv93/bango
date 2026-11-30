@@ -82,19 +82,27 @@ const visualizations = [
           if (picked && (await edits.remove(picked.path))) ctx.inspect(null);
         },
         onMove: positions => ctx.layout.set(positions),
-        onConnect: (from, to, { shift }) => void connect(from, to, shift)
+        onConnect: (from, to, { shift }) => void connect(from, to, shift),
+        readOnly: ctx.readOnly
       });
       const offeredButton = button('Offered', 'Show or hide what modules offer to the data model (read-only)', () => {
         showOffered = !showOffered;
         redraw();
       });
       offeredButton.style.display = 'none';
-      canvas.toolbar.append(
+      // what edits is not offered when the model is read-only
+      const editing = h('span', { style: 'display:contents' },
         button('+ Entity', 'Add an entity', () => void addEntity()),
         button('+ Enum', 'Add an enumeration', () => void addEnum()),
-        h('span', { class: 'bango-spacer' }),
+        h('span', { class: 'bango-spacer' })
+      );
+      const showEditing = readOnly => { editing.style.display = readOnly ? 'none' : 'contents'; };
+      showEditing(ctx.readOnly);
+      canvas.toolbar.append(
+        editing,
+        canvas.searchBox('Find an entity'),
         offeredButton,
-        button('Auto layout', 'Place the nodes again', () => canvas.autoLayout(layoutOptions())),
+        button('Auto layout', 'Place the nodes again', () => relayout()),
         button('Fit', 'Show everything', () => canvas.fit()),
         button('−', 'Zoom out', () => canvas.zoom(1 / 1.25)),
         button('+', 'Zoom in', () => canvas.zoom(1.25))
@@ -103,6 +111,47 @@ const visualizations = [
       const nodes = () => [...model.entities, ...model.enums];
       const nodeById = id => nodes().find(n => n.id === id);
       const names = () => new Set([...nodes().map(n => n.name), ...hiddenNames]);
+      /**
+       * Where the nodes that have no place go: a tree over the relationships (inheritance and associations), from the best connected entity
+       * outwards, from the left to the right. Needs `kit.treeLayout` (bango 0.3); without it the canvas places them in rows.
+       */
+      function firstPlaces(missing, all, edges) {
+        if (!missing.length || !kit.treeLayout) return {};
+        const ids = new Set(all.map(n => n.id));
+        const near = new Map(all.map(n => [n.id, []]));
+        for (const e of edges) {
+          if (e.from === e.to || !ids.has(e.from) || !ids.has(e.to)) continue;
+          near.get(e.from).push(e.to);
+          near.get(e.to).push(e.from);
+        }
+        const hierarchy = [];
+        const seen = new Set();
+        for (const n of [...all].sort((a, b) => near.get(b.id).length - near.get(a.id).length)) {
+          if (seen.has(n.id) || !near.get(n.id).length) continue;
+          seen.add(n.id);
+          const queue = [n.id];
+          while (queue.length) {
+            const at = queue.shift();
+            for (const next of [...new Set(near.get(at))].sort()) {
+              if (seen.has(next)) continue;
+              seen.add(next);
+              hierarchy.push([at, next]);
+              queue.push(next);
+            }
+          }
+        }
+        const placed = kit.treeLayout(all, { hierarchy, direction: 'right', nodeGap: 28, levelGap: 110 });
+        return Object.fromEntries(missing.filter(n => placed[n.id]).map(n => [n.id, placed[n.id]]));
+      }
+      /** every node where the tree over the relationships puts it (the canvas's own rows when there is no tree layout) */
+      function relayout() {
+        if (!kit.treeLayout) return canvas.autoLayout(layoutOptions());
+        const drawn = [...model.entities.map(entityNode), ...model.enums.map(enumNode)];
+        const edges = edgesOf();
+        canvas.render(drawn, edges, firstPlaces(drawn, drawn, edges), layoutOptions());
+        ctx.layout.set(canvas.positions());
+        canvas.fit();
+      }
       const layoutOptions = () => ({
         hierarchy: model.entities.flatMap(e => {
           const parent = e.superclass && model.entities.find(o => o.name === e.superclass);
@@ -190,7 +239,7 @@ const visualizations = [
           ...lines.map((line, i) => svg('text', { x: 10, y: head + 16 + i * LINE_HEIGHT, 'font-family': 'ui-monospace, monospace' }, line))
         );
         // what is offered cannot start a relationship
-        return { id: e.id, el, width, height: head + body, handle: !e.origin };
+        return { id: e.id, el, width, height: head + body, handle: !e.origin, label: e.name };
       }
 
       function enumNode(e) {
@@ -207,7 +256,7 @@ const visualizations = [
           svg('text', { x: width / 2, y: 31, 'text-anchor': 'middle', 'font-weight': 700, 'font-size': 13 }, e.name),
           ...lines.map((line, i) => svg('text', { x: 10, y: head + 16 + i * LINE_HEIGHT, 'font-family': 'ui-monospace, monospace' }, line))
         );
-        return { id: e.id, el, width, height: head + body };
+        return { id: e.id, el, width, height: head + body, label: e.name };
       }
 
       function edgesOf() {
@@ -302,7 +351,11 @@ const visualizations = [
         }
         lastPaths = paths;
 
-        canvas.render([...model.entities.map(entityNode), ...model.enums.map(enumNode)], edgesOf(), saved, layoutOptions());
+        const drawn = [...model.entities.map(entityNode), ...model.enums.map(enumNode)];
+        const edges = edgesOf();
+        // a node that has no place yet goes next to what it is related to, not in a row of its own
+        const fresh = firstPlaces(drawn.filter(n => !saved[n.id]), drawn, edges);
+        canvas.render(drawn, edges, { ...fresh, ...saved }, layoutOptions());
         if (carried) ctx.layout.set(canvas.positions());
 
         // a node that was just added is the one to edit; the inspector stays on a node that was renamed
@@ -325,6 +378,20 @@ const visualizations = [
           state = next;
           read_();
           draw();
+        },
+
+        deselect() {
+          canvas.select(null);
+        },
+
+        setReadOnly(readOnly) {
+          canvas.setReadOnly(readOnly);
+          showEditing(readOnly);
+        },
+
+        /** show an entity by name (an analysis result, say): select it and centre it */
+        focus(name) {
+          canvas.reveal(name);
         },
 
         reveal(range) {

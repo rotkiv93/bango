@@ -1,5 +1,6 @@
 import { asArray, clear, h, svg } from '../dom/dom.js';
 import { boxLayout, columnLayout } from './box-layout.js';
+import { treeLayout, descendantCounts } from './tree-layout.js';
 import { Canvas } from './canvas.js';
 import { codeEditor } from './code.js';
 import { editor, fitText, nodeAt, walk } from './edits.js';
@@ -86,6 +87,8 @@ export const kit: VisualizationKit = {
   asArray,
   Canvas: Canvas as VisualizationKit['Canvas'],
   boxLayout,
+  treeLayout,
+  descendantCounts,
   columnLayout,
   walk,
   nodeAt,
