@@ -204,7 +204,7 @@ export class ModelRenderer {
       return;
     }
 
-    const self = this;
+    const isReadOnly = () => this.options.readOnly === true;
     const context = {
       engine: this.engine,
       metamodel: this._metamodel,
@@ -226,7 +226,7 @@ export class ModelRenderer {
             set: positions => this.layouts.set(this._metamodel, view, positions)
           },
           inspect: path => this.inspect(path),
-          get readOnly() { return self.options.readOnly === true; }
+          get readOnly() { return isReadOnly(); }
         }, kit);
       } catch (e) {
         this._view = view;
