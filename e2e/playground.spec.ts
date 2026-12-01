@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 const GRESINT_JSON = readFileSync(new URL('../examples/seed/expected/sensors_gresint.json', import.meta.url), 'utf8');
-const PROJECTS = ['catalog', 'city', 'everything', 'fleet', 'gresint', 'office', 'portal', 'shop'];
+const PROJECTS = ['catalog', 'city', 'everything', 'fleet', 'gresint', 'office', 'phones', 'portal', 'shop'];
 
 /** A fresh browser context each test, so each starts from the examples. */
 async function start(page: Page) {
