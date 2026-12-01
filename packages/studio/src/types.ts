@@ -1,6 +1,6 @@
 import type * as Monaco from 'monaco-editor/editor/editor.api';
 import type { BangoApi, GrammarInfo, Problem } from '@bango/core';
-import type { AstRenderer, ModelRenderer, VisualizationStore, visualizationViews } from '@bango/renderer';
+import type { AstRenderer, ModelRenderer, VisualizationStore, ViewSelection, applySelection, visualizationViews } from '@bango/renderer';
 import type { CodeEditor } from '@bango/renderer/text';
 
 export type MonacoApi = typeof Monaco;
@@ -40,6 +40,8 @@ export interface RendererLibrary {
   VISUALIZATION_TYPINGS: string;
   AstRenderer: typeof AstRenderer;
   CodeEditor: typeof CodeEditor;
+  /** to filter the preview's views (`previewViews`); without them it shows every view */
+  applySelection?: typeof applySelection;
   injectStyles(doc?: Document): void;
   registerCodeLanguages(monaco: MonacoApi): void;
   javascriptMonarch: Parameters<MonacoApi['languages']['setMonarchTokensProvider']>[1];
@@ -73,6 +75,17 @@ export interface StudioInput {
   /** Sample instances by metamodel name, for the preview (and for the metamodels it needs). Without any, the preview starts from the first test case, or from an empty instance. */
   instances?: Record<string, string> | undefined;
   readOnly?: boolean | undefined;
+  /**
+   * The tabs to show, in this order (the others are hidden). Names that do not apply to this metamodel (a library grammar has only `grammar`) are
+   * ignored; a list that leaves nothing shows them all. By default every tab applies.
+   */
+  tabs?: Tab[] | undefined;
+  /** What each tab is called, by tab. Not named: its own label. */
+  tabLabels?: Partial<Record<Tab, string>> | undefined;
+  /** The tab the studio opens on (the first one shown when it is not among them). */
+  defaultTab?: Tab | undefined;
+  /** The views the Preview offers, as the renderer's `views` option does: `['text', 'form']`, `{ exclude: ['json'] }`. Needs `applySelection` in `renderer`. */
+  previewViews?: ViewSelection | undefined;
   /** Monaco theme (`vs-dark` by default) */
   theme?: string | undefined;
   fontSize?: number | undefined;

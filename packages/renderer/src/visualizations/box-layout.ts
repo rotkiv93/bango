@@ -11,7 +11,7 @@ const DEFAULT_GAP = 90;
 export function boxLayout(nodes: BoxNode[], options: BoxLayoutOptions = {}): LayoutPositions {
   const gap = options.gap ?? DEFAULT_GAP;
   const maxWidth = options.maxWidth ?? 1400;
-  const down = (options.direction ?? 'down') === 'down';
+  const down = options.direction !== 'right';
   const byId = new Map(nodes.map(n => [n.id, n]));
   const known = (pairs: [string, string][] = []) => pairs.filter(([a, b]) => byId.has(a) && byId.has(b) && a !== b);
   const hierarchy = known(options.hierarchy);

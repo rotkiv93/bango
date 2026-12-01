@@ -5,7 +5,9 @@ export const NODE_H = 48;
 
 export type Point = { x: number; y: number };
 export type Positions = Map<string, Point>;
-export type LayoutFn = (graph: Graph) => Promise<Positions>;
+/** Where the nodes go, and optionally the line each edge takes between them (`routes`, by edge id: the points from the source to the target). */
+export interface LayoutResult { positions: Positions; routes?: Map<string, Point[]> }
+export type LayoutFn = (graph: Graph) => Promise<Positions | LayoutResult>;
 
 /**
  * Plain layered layout without dependencies: containment depth decides the column, order of appearance the row.
@@ -32,7 +34,8 @@ export const layeredLayout: LayoutFn = async graph => {
 
 /** Layered layout by elkjs (an optional peer dependency). Falls back to `layeredLayout` when it cannot be loaded. */
 export const elkLayout: LayoutFn = async graph => {
-  let ELK: new () => { layout(g: unknown): Promise<{ children?: { id: string; x?: number; y?: number }[] }> };
+  interface ElkSection { startPoint: Point; endPoint: Point; bendPoints?: Point[] }
+  let ELK: new () => { layout(g: unknown): Promise<{ children?: { id: string; x?: number; y?: number }[]; edges?: { id: string; sections?: ElkSection[] }[] }> };
   try {
     ELK = (await import('elkjs/lib/elk.bundled.js')).default as unknown as typeof ELK;
   } catch {
@@ -40,9 +43,16 @@ export const elkLayout: LayoutFn = async graph => {
   }
   const result = await new ELK().layout({
     id: 'root',
-    layoutOptions: { 'elk.algorithm': 'layered', 'elk.direction': 'RIGHT', 'elk.spacing.nodeNode': '24', 'elk.layered.spacing.nodeNodeBetweenLayers': '60' },
+    // orthogonal routes: the lines go around the boxes instead of through them
+    layoutOptions: { 'elk.algorithm': 'layered', 'elk.direction': 'RIGHT', 'elk.edgeRouting': 'ORTHOGONAL', 'elk.spacing.nodeNode': '24', 'elk.layered.spacing.nodeNodeBetweenLayers': '60' },
     children: graph.nodes.map(n => ({ id: n.id, width: NODE_W, height: NODE_H })),
     edges: graph.edges.map(e => ({ id: e.id, sources: [e.source], targets: [e.target] }))
   });
-  return new Map((result.children ?? []).map(c => [c.id, { x: c.x ?? 0, y: c.y ?? 0 }]));
+  const positions: Positions = new Map((result.children ?? []).map(c => [c.id, { x: c.x ?? 0, y: c.y ?? 0 }]));
+  const routes = new Map<string, Point[]>();
+  for (const edge of result.edges ?? []) {
+    const section = edge.sections?.[0];
+    if (section) routes.set(edge.id, [section.startPoint, ...(section.bendPoints ?? []), section.endPoint]);
+  }
+  return { positions, routes };
 };
