@@ -41,6 +41,16 @@ describe('feature model and feature selection (phones)', () => {
     return bango;
   }
 
+  it('a group added from the diagram is written with a keyword the grammar accepts, not a placeholder that breaks the text', async () => {
+    const bango = await configuring();
+    const state = await bango.applyEdit('featuremodel', { kind: 'add', path: [{ feature: 'root' }], feature: 'groups', type: 'Group' });
+    expect(state.text).not.toContain('TODO');
+    expect(errors(state.problems).filter(m => /Expecting|token of type/i.test(m))).toEqual([]);
+    // and it can be given its kind, which is what the diagram does next
+    const kinded = await bango.applyEdit('featuremodel', { kind: 'set', path: [{ feature: 'root' }, { feature: 'groups', index: 2 }], feature: 'kind', value: 'alternative' });
+    expect(kinded.text).toContain('alternative');
+  });
+
   it('the feature model has a JSON of its own: the tree and its formulas', async () => {
     const bango = await configuring();
     const json = (await bango.toJson('featuremodel')) as { featureModel: { name: string; root: Obj; constraints: Obj[] } };

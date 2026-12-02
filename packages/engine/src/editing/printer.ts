@@ -140,7 +140,10 @@ export class Printer {
       // a placeholder the grammar accepts: an empty string, the first choice of a data type rule (`Boolean`, not `TODO`, which would read as a reference), or TODO
       const rule = G.isRuleCall(t) ? t.rule.ref : undefined;
       const sample = G.isParserRule(rule) && rule.dataType ? sampleOf(rule.definition) : undefined;
-      return [{ text: G.isTerminalRule(rule) && rule.name === 'STRING' ? '""' : sample || 'TODO' }];
+      // an inline choice of keywords (`kind=('mandatory' | 'optional' | ...)`) has no rule to sample: its first keyword is what the grammar accepts
+      const first = G.isAlternatives(t) ? t.elements[0] : t;
+      const keyword = G.isKeyword(first) ? first.value : undefined;
+      return [{ text: G.isTerminalRule(rule) && rule.name === 'STRING' ? '""' : sample || keyword || 'TODO' }];
     }
     used.set(a.feature, (used.get(a.feature) ?? 0) + 1);
     if (G.isCrossReference(t)) return [{ text: (value as RefDto).text }];
